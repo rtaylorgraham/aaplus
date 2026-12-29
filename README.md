@@ -2,8 +2,9 @@
 
 > [!IMPORTANT]
 > **This is an unofficial, modified copy of [Android Auto+ by aaayd](https://github.com/aaayd/SensusAndroidAutoPlus)**, not made or
-> supported by its author. Changed on 29 December 2026, from version 3.8.3: on the driver display the song below the live map takes 48 rows
-> of 480 instead of 134, with a smaller cover and slightly smaller letters. Everything else is as in 3.8.3. The change is the first commit of the `compact` branch.
+> supported by its author. Changed on 29 December 2026, from version 3.8.3: on the driver display the song below the live map takes about 15%
+> of the height that is seen instead of 37%, with a smaller cover and slightly smaller letters, in the middle of its band. Everything else
+> is as in 3.8.3. The changes are the commits of the `compact` branch that are not in `beta`.
 >
 > For a problem with this copy, please don't ask the author of the original. To have the original, use aaayd's repository.
 
