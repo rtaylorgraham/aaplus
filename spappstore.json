@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "name": "Android Auto+ compact",
+  "discoverable": false,
+  "apps": [
+    {
+      "id": "0x000000DA",
+      "name": "Android Auto+",
+      "version": "3.8.3-compact",
+      "versionCode": 83,
+      "summary": "Unofficial copy of aaayd's Android Auto+ 3.8.3: the song below the driver display map takes 14% of the height instead of 37%. For IHU 3.2.",
+      "author": "aaayd, changed by rtaylorgraham",
+      "url": "packages/0x000000DA-3.8.3-compact.zip",
+      "size": 1911709,
+      "sha256": "8c31e245a97b3ebc9fd3c93719336ab712196f085ef2f267487e6ffdfb3a2ca1",
+      "ihu": [
+        "3.2"
+      ]
+    }
+  ]
+}

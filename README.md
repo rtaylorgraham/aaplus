@@ -1,4 +1,17 @@
-# Android Auto+
+# Android Auto+ (compact song)
+
+> [!IMPORTANT]
+> **This is an unofficial, modified copy of [Android Auto+ by aaayd](https://github.com/aaayd/SensusAndroidAutoPlus)**, not made or
+> supported by its author. Changed on 29 December 2026, from version 3.8.3: on the driver display the song below the live map takes 48 rows
+> of 480 instead of 134, with a smaller cover and slightly smaller letters. Everything else is as in 3.8.3. The change is the first commit of the `compact` branch.
+>
+> For a problem with this copy, please don't ask the author of the original. To have the original, use aaayd's repository.
+
+In Homebrew: **Repositories**, **Add repository**, `rtaylorgraham/aaplus`. `python build.py package` makes the app; `spappstore.json` and `packages/` are what Homebrew reads.
+
+The README of the original:
+
+## Android Auto+
 
 > [!NOTE]
 > Yes, this is almost entirely written by an LLM. Do with that what you will.
