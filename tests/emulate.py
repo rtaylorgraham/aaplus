@@ -1978,19 +1978,19 @@ def live_map(part):
             unplug(); advance(2500); return connect()
         emit("command(int,int)", 12, 3); advance(200)
         if part == 13:
-            p = connect(); p = ask((18, 3), (19, 2400), (20, 700)); r = room(); check("a picture of 1200x350 over all of the plane: its rows count", (r[1], r[2]) == (120 * 350 // 480, 124 * 350 // 480) and shown() == (1936, 364, 407), r)
-            p = ask((21, 0)); r = room(); top = (480 - 640 * 350 // 1200) // 2; check("in its own shape, black above and below: what the song covers of it", not r.get(1) and abs(r.get(2, 0) - max(0, 480 - 356 - top) * 1200 // 640) <= 2 and shown() == (1936, 364, 407), (r, top))
+            p = connect(); p = ask((18, 3), (19, 2400), (20, 700)); r = room(); check("a picture of 1200x350 over all of the plane: its rows count", (r[1], r[2]) == (120 * 350 // 480, 124 * 350 // 480) and shown() == (1936, 367, 410), r)
+            p = ask((21, 0)); r = room(); top = (480 - 640 * 350 // 1200) // 2; check("in its own shape, black above and below: what the song covers of it", not r.get(1) and abs(r.get(2, 0) - max(0, 480 - 356 - top) * 1200 // 640) <= 2 and shown() == (1936, 367, 410), (r, top))
             p.message(10, 0x8003, pb((1, "\uc11c\uc6b8"), (2, "Band"))); draw(1200); a = seen(Plane.frames[-1][1]); check("a title in Korean, which neither our letters nor the Japanese ones have, is drawn by the unit, once", [t for t, h in Ink.drawn] == ["\uc11c\uc6b8"] and sum(min(a(x, y)) > 235 for x in range(100, 150) for y in range(362, 388)) > 400, Ink.drawn); return
         p = connect(); r = room()
         check("numbers from the file that leave no room for a song: they stay, and the map is whole", r == {1: 300, 2: 72, 3: 80, 4: 80} and shown()[0] == 0 and "no room for the song" in the_log(), r)
-        p = ask((18, 0)); r = room(); check("the car's own theme, and the sides where the gauges are widest", r == {1: 120, 2: 124, 3: 96, 4: 96} and shown() == (1936, 364, 407), r)
+        p = ask((18, 0)); r = room(); check("the car's own theme, and the sides where the gauges are widest", r == {1: 120, 2: 124, 3: 96, 4: 96} and shown() == (1936, 367, 410), r)
         wrong = 0
         for k in range(3):                                   # at other moments of the thread that makes the covers ready, which looks every 200 ms
             shown(); advance(70 * k); p.message(10, 0x8003, pb((1, "Two"), (2, "Band"))); n = len(Plane.frames); p.data(11, 0, frames[state["i"] % len(frames)]); state["i"] += 1; state["sent"] += 1
             until(lambda: len(Plane.frames) > n, 1000); a = seen(Plane.frames[-1][1]); wrong += a(122, 386) == (10, 200, 30) or sum(min(a(x, y)) > 235 for x in range(152, 252) for y in range(362, 410)) < 20
         check("the next song, in the very next picture: not with the cover of the last one", not wrong, wrong)
-        p = ask((18, 1)); r = room(); check("a larger opening", r == {1: 120, 2: 124, 3: 40, 4: 40} and shown() == (1936, 364, 407), r)
-        p = ask((18, 2)); r = room(); check("Full: the sides are free, the song has its room", {1: 120, 2: 124}.items() <= r.items() and not r.get(3) and shown() == (1936, 364, 407), r)
+        p = ask((18, 1)); r = room(); check("a larger opening", r == {1: 120, 2: 124, 3: 40, 4: 40} and shown() == (1936, 367, 410), r)
+        p = ask((18, 2)); r = room(); check("Full: the sides are free, the song has its room", {1: 120, 2: 124}.items() <= r.items() and not r.get(3) and shown() == (1936, 367, 410), r)
         p = ask((25, 1), (18, 0)); r = room(); check("the phone's own card with the turn: it has the whole room above the song", r == {1: 44, 2: 124, 3: 96, 4: 96} and shown()[0] == 1936, r)
         check("frames ahead is not touched by any of it", props["picturesAhead"] == 4 and "Band" not in the_log(), props["picturesAhead"]); return
     if part == 14:                                       # the song alone, without the map
@@ -2010,7 +2010,7 @@ def live_map(part):
         a = seen(Plane.frames[-1][1]); check("and its name", sum(min(a(x, y)) > 235 for x in range(152, 540) for y in range(203, 251)) > 60)
         p.message(9, 0x8003, pb((1, 1))); p.message(9, 0x8004, pb((1, "\u00d6stergatan"), (2, 1), (3, 4))); p.message(9, 0x8005, pb((1, 350))); draw(700); check("no turn over it: that belongs to the map", bare(range(0, 160, 4)) and "shown by us" not in the_log())
         n = len([1 for c, _, k, m in p.got if (c, k) == (11, 0x8008)]); emit("command(int,int)", 27, 0); advance(100); check("without a new stream, which would close the display for a moment", len([1 for c, _, k, m in p.got if (c, k) == (11, 0x8008)]) == n); draw(700); a = seen(Plane.frames[-1][1]); g = green()
-        check("the map switched on: at once, with the turn above and the song below", same(range(364, 480)) and near(a(120, 40), (250, 20, 40)) and (min(g), max(g)) == (364, 407) and sum(min(a(x, y)) > 235 for x in range(190, 530) for y in range(50, 134)) > 60, (a(120, 40), g[:1], g[-1:]))
+        check("the map switched on: at once, with the turn above and the song below", same(range(364, 480)) and near(a(120, 40), (250, 20, 40)) and (min(g), max(g)) == (367, 410) and sum(min(a(x, y)) > 235 for x in range(190, 530) for y in range(50, 134)) > 60, (a(120, 40), g[:1], g[-1:]))
         emit("command(int,int)", 27, 1); draw(700); g = green(); check("and off again: the song alone", same(range(480)) and bare(range(0, 160, 4)) and g and min(g) == 205)
         emit("command(int,int)", 6, 1); advance(2300); draw(900); a = seen(Plane.frames[-1][1]); check("the light theme: light from edge to edge, in both buffers", same(range(480)) and all(min(a(x, y)) > 220 for y in list(range(0, 160, 8)) + list(range(296, 480, 8)) for x in range(0, 640, 10)) and len(green()) == 1936)
         emit("command(int,int)", 12, 0); advance(1500); check("both off: the driver display is given back to the car", not mine() and props["map"] == 0)

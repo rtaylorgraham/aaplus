@@ -201,7 +201,7 @@ int strip_song(const char *title, const char *artist, const u32 *art, u32 number
   if (!plays) return 0;
   dot = song_dot; high = SONG_H;
   for (int j = 0; j < SONG_H; j++) for (int i = 0; i < STRIP_W; i++) dot[j][i] = 0xFF000000u | (light ? PAPER : DARK);
-  int x = 0, y = (SONG_H - TUNE_H - (t[0] && a[0] ? SONG_LINE : 0)) / 2;
+  int x = 0, y = (SONG_H - TUNE_H - (t[0] && a[0] ? SONG_LINE : 0) + 2) / 2;      /* + 2: the capitals stand in the middle, a letter has more room above it than below */
   if (number) {
     for (int j = 0; j < SONG_ART; j++) for (int i = 0; i < SONG_ART; i++) dot[(SONG_H - SONG_ART) / 2 + j][i] = 0xFF000000u | (art[j * SONG_ART + i] & 0xFFFFFF);
     x = SONG_ART + 14;
