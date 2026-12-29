@@ -233,18 +233,18 @@ line("line-none"); m = shot("line-none")(520, 120); want = [tuple(b + (c - b) * 
 ok("its ground from solid to not there at all, and the writing stays white", all(all(abs(x - y) <= 3 for x, y in zip(g, w)) and n > 200 for (g, n), w in zip(grounds, want)), (grounds, want))
 ok("without a turn there is nothing", line("line-none")[1:3] == (0, None))
 # ---- the song, below the map ----
-def red(at): return [(x, y) for y in range(274, 480) for x in range(W) if at(x, y)[0] == 0xC0 and at(x, y)[1] == 0x40]
+def red(at): return [(x, y) for y in range(362, 480) for x in range(W) if at(x, y)[0] == 0xC0 and at(x, y)[1] == 0x40]
 c, wide, box, wrong, top = line("song-art", "title=Magic Order", "artist=Argy", "art=1"); a, none = shot("song-art"), shot("line-none")
-ok("the song: the map above it is whole, below it is dark from edge to edge", not c and not wrong and top == {255} and box[1] == 274 and box[3] == 479 and all(max(a(x, y)) < 30 for y in (274, 278, 409, 479) for x in range(W)), (c, box, wrong))
-r = red(a); ok("its cover is whole, above the car's frame", len(r) == 100 * 100 and max(y for _, y in r) < 411 and min(x for x, _ in r) >= 100, (len(r), r[:1], r[-1:]))
-ok("the title in white, who plays in grey below it", white(a, 208, 290, 540, 340) > 200 and not white(a, 208, 344, 540, 404) and white(a, 208, 344, 540, 404, 150) > 60, (white(a, 208, 290, 540, 340), white(a, 208, 344, 540, 404), white(a, 208, 344, 540, 404, 150)))
-line("song-plain", "title=Magic Order"); a = shot("song-plain"); ok("without a cover the title begins at the left", not red(a) and white(a, 100, 280, 208, 408) > 60)
-c, wide, box, wrong, top = line("song-long", "title=" + "A song with a very long name " * 5, "artist=" + "Somebody " * 18, "art=1"); a = shot("song-long"); ok("long names stay beside it", not c and not wrong and not white(a, 540, 274, W, 480, 40) and len(red(a)) == 100 * 100)
+ok("the song: the map above it is whole, below it is dark from edge to edge", not c and not wrong and top == {255} and box[1] == 362 and box[3] == 479 and all(max(a(x, y)) < 30 for y in (362, 363, 411, 479) for x in range(W)), (c, box, wrong))
+r = red(a); ok("its cover is whole, above the car's frame", len(r) == 44 * 44 and max(y for _, y in r) < 411 and min(x for x, _ in r) >= 100, (len(r), r[:1], r[-1:]))
+ok("the title in white, who plays in grey below it", white(a, 152, 362, 540, 388) > 200 and not white(a, 152, 388, 540, 411) and white(a, 152, 388, 540, 411, 150) > 60, (white(a, 152, 362, 540, 388), white(a, 152, 388, 540, 411), white(a, 152, 388, 540, 411, 150)))
+line("song-plain", "title=Magic Order"); a = shot("song-plain"); ok("without a cover the title begins at the left", not red(a) and white(a, 100, 364, 152, 410) > 60)
+c, wide, box, wrong, top = line("song-long", "title=" + "A song with a very long name " * 5, "artist=" + "Somebody " * 18, "art=1"); a = shot("song-long"); ok("long names stay beside it", not c and not wrong and not white(a, 540, 362, W, 480, 40) and len(red(a)) == 44 * 44)
 line("song-turn", "title=Magic Order", "artist=Argy", "art=1", "sign=3", "distance=300 m", "road=Molenstraat"); a, b, d = shot("song-turn"), shot("line-short"), shot("song-art")
-ok("the turn is where it was, and the song too", all(a(x, y) == b(x, y) for y in range(0, 274, 2) for x in range(0, W, 3)) and all(a(x, y) == d(x, y) for y in range(274, 480, 2) for x in range(0, W, 3)))
+ok("the turn is where it was, and the song too", all(a(x, y) == b(x, y) for y in range(0, 362, 2) for x in range(0, W, 3)) and all(a(x, y) == d(x, y) for y in range(362, 480, 2) for x in range(0, W, 3)))
 line("song-light", "title=Magic Order", "artist=Argy", "art=1", "light=1"); a = shot("song-light")
-ok("in the light theme it is light from edge to edge, and what is written dark", all(min(a(x, y)) > 220 for y in (274, 278, 409, 479) for x in range(W)) and sum(max(a(x, y)) < 60 for y in range(280, 408) for x in range(208, 540)) > 60 and len(red(a)) == 100 * 100 and all(a(x, y) == d(x, y) for y in range(0, 274, 2) for x in range(0, W, 3)))
-line("song-dusk", "title=Magic Order", "artist=Argy", "art=1", "light=2"); a = shot("song-dusk"); ok("dusk while a song plays: the same one, written anew", all(a(x, y) == d(x, y) for y in range(274, 480) for x in range(W)))
+ok("in the light theme it is light from edge to edge, and what is written dark", all(min(a(x, y)) > 220 for y in (362, 363, 411, 479) for x in range(W)) and sum(max(a(x, y)) < 60 for y in range(364, 410) for x in range(152, 540)) > 60 and len(red(a)) == 44 * 44 and all(a(x, y) == d(x, y) for y in range(0, 362, 2) for x in range(0, W, 3)))
+line("song-dusk", "title=Magic Order", "artist=Argy", "art=1", "light=2"); a = shot("song-dusk"); ok("dusk while a song plays: the same one, written anew", all(a(x, y) == d(x, y) for y in range(362, 480) for x in range(W)))
 ok("broken text does no harm there either", not line("song-odd", "title=\x01~\x7f" * 40, "artist=\x80")[3])
 ok("broken text does no harm", not line("line-odd", "sign=99", "distance=\x01", "road=~\x7f" * 60)[3])
 

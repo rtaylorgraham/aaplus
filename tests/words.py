@@ -31,7 +31,7 @@ def run(how, *cards):
 KNOWN = ("log [strip] no Japanese letters: letters-ja.bin cannot be read", "log [words] the unit's Qt draws writing that our letters lack")
 def logged(said): return [l for l in said.splitlines() if "log" in l and l not in KNOWN]
 def ink(s, x0, y0, x1, y1): return sum(min(s[(y * W + x) * 4:(y * W + x) * 4 + 3]) > 60 for y in range(y0, y1) for x in range(x0, x1))
-DIST, ROAD, SONG = (194, 54, 522, 94), (194, 96, 522, 134), (100, 320, 540, 366)
+DIST, ROAD, SONG = (194, 54, 522, 94), (194, 96, 522, 134), (100, 370, 540, 410)
 code, said, got = run("beat", *CARDS.values())
 ok("it runs", code == 0 and len(got) == len(CARDS), (code, said))
 now = dict(zip(CARDS, got))

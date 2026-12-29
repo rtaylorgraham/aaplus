@@ -14,7 +14,7 @@ static u32 turn_dot[STRIP_H][STRIP_W], song_dot[SONG_H][STRIP_W];      /* colour
 static u32 (*dot)[STRIP_W] = turn_dot;                 /* the one that is written on */
 static int high = STRIP_H, there, plays, turn_waits, song_waits;      /* waits: the unit has yet to draw a line of it */
 typedef struct { const letter *l; int n, high; const u8 *shade; int size, stands; } font;      /* the last two as in tools/make-letters.py */
-static const font far_font = { large, LARGE_N, LARGE_H, large_shade, 36, 32 }, road_font = { small, SMALL_N, SMALL_H, small_shade, 25, 24 };
+static const font far_font = { large, LARGE_N, LARGE_H, large_shade, 36, 32 }, road_font = { small, SMALL_N, SMALL_H, small_shade, 25, 24 }, tune_font = { tune, TUNE_N, TUNE_H, tune_shade, 22, 21 };
 static font ja;                                        /* those of letters-ja.bin, for the street and the song; none until read, or if it is not there */
 
 static u32 mix(u32 a, u32 b, u32 k)                    /* k of 256 of b */
@@ -201,13 +201,13 @@ int strip_song(const char *title, const char *artist, const u32 *art, u32 number
   if (!plays) return 0;
   dot = song_dot; high = SONG_H;
   for (int j = 0; j < SONG_H; j++) for (int i = 0; i < STRIP_W; i++) dot[j][i] = 0xFF000000u | (light ? PAPER : DARK);
-  int x = 0, y = (SONG_H - SMALL_H - (t[0] && a[0] ? 38 : 0)) / 2;
+  int x = 0, y = (SONG_H - TUNE_H - (t[0] && a[0] ? SONG_LINE : 0)) / 2;
   if (number) {
     for (int j = 0; j < SONG_ART; j++) for (int i = 0; i < SONG_ART; i++) dot[(SONG_H - SONG_ART) / 2 + j][i] = 0xFF000000u | (art[j * SONG_ART + i] & 0xFFFFFF);
     x = SONG_ART + 14;
   }
-  if (t[0]) { song_waits |= write_line(2, &road_font, t, x, y, STRIP_W - 2, light ? PRINT : INK, 0); y += 38; }
-  if (a[0]) song_waits |= write_line(3, &road_font, a, x, y, STRIP_W - 2, light ? FAINT : SOFT, 0);
+  if (t[0]) { song_waits |= write_line(2, &tune_font, t, x, y, STRIP_W - 2, light ? PRINT : INK, 0); y += SONG_LINE; }
+  if (a[0]) song_waits |= write_line(3, &tune_font, a, x, y, STRIP_W - 2, light ? FAINT : SOFT, 0);
   return 1;
 }
 
