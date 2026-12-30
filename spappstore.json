@@ -6,17 +6,27 @@
     {
       "id": "0x000000DA",
       "name": "Android Auto+",
-      "version": "3.8.3-compact.2",
-      "versionCode": 84,
-      "summary": "Unofficial copy of aaayd's Android Auto+ 3.8.3: the song below the driver display map takes about 15% of the height instead of 37%. For IHU 3.2.",
+      "version": "3.8.3-compact.2-diag1",
+      "versionCode": 85,
+      "summary": "Unofficial copy of aaayd's Android Auto+ 3.8.3, compact song on the driver display. Diagnostic: also writes every press of a media button to the log. For IHU 3.2.",
       "author": "aaayd, changed by rtaylorgraham",
-      "url": "packages/0x000000DA-3.8.3-compact.2.zip",
-      "size": 1911720,
-      "sha256": "fd41786d7f06073d6d0efb76842c025e139c8a7d8e7c8cb840db45fd0950ecbd",
+      "url": "packages/0x000000DA-3.8.3-compact.2-diag1.zip",
+      "size": 1912718,
+      "sha256": "f982c62100a7e8a2057e87ec68a3654dd2ae3030041623455136a2371070b64e",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "3.8.3-compact.2",
+          "versionCode": 84,
+          "url": "packages/0x000000DA-3.8.3-compact.2.zip",
+          "size": 1911720,
+          "sha256": "fd41786d7f06073d6d0efb76842c025e139c8a7d8e7c8cb840db45fd0950ecbd",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "3.8.3-compact",
           "versionCode": 83,
