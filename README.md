@@ -6,6 +6,10 @@
 > of the height that is seen instead of 37%, with a smaller cover and slightly smaller letters, in the middle of its band. Everything else
 > is as in 3.8.3. The changes are the commits of the `compact` branch that are not in `beta`.
 >
+> **3.8.3-compact.2-diag1** (30 December 2026) is the same with more lines in the log: every press of a media button, what the app did with it,
+> and whether the app was on the screen and had the car's sound. It is for finding out why the buttons on the steering wheel sometimes do
+> nothing. What happens on a press is unchanged. To go back: **Apps**, **Manage**, **Versions**, `3.8.3-compact.2`.
+>
 > For a problem with this copy, please don't ask the author of the original. To have the original, use aaayd's repository.
 
 In Homebrew: **Repositories**, **Add repository**, `rtaylorgraham/aaplus`. `python build.py package` makes the app; `spappstore.json` and `packages/` are what Homebrew reads.

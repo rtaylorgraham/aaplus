@@ -63,6 +63,8 @@ static void names(const volatile u32 *info)            /* for the log: who is in
   LOG("[wheel] a list of %u bytes with %d programs: %s", info[-1], n, t);
 }
 
+static u32 heading(const volatile u32 *call) { return (call[1] * 31 + call[2]) * 31 + call[3]; }      /* the diagnostic version: the three words in front of a call, as one, to see that they changed */
+
 static DWORD wheel_thread(void *unused)
 {
   static const char *const what[] = { "pressed", "held", "let go" };
@@ -70,6 +72,7 @@ static DWORD wheel_thread(void *unused)
   HANDLE hi = 0, hc = 0;
   int id = -1, told = 0, listed = 0;
   u32 type = 9, before = 9, down = 0, seen = 0, same = 0, last = 0, calls = 0, word = NO_WORD, word_before = NO_WORD, words = 0;
+  u32 kind[24], kinds = 0, key_said = NO_WORD, key_before = NO_WORD, head_said = 0, head_before = 0, key_lines = 0;      /* the diagnostic version: which calls were seen, and the last key told */
   (void)unused;
   Sleep(2000);
   u32 checked = GetTickCount() - 2000;
@@ -84,15 +87,38 @@ static DWORD wheel_thread(void *unused)
         id = now;
         wsprintfW(name, L"UI_FUNCDB_QUEUE_FUNCTION_%02d", id);
         if (id >= 0) call = shared(name, &hc, 0x1C);
-        if (call) { word = word_before = call[4] == SCREEN_CALL ? call[5] : NO_WORD; type = before = call[4] == KEY_CALL && call[5] == KEY_VOICE ? call[6] : 9; LOG("[wheel] the voice button can be heard, program %d of %d", id, (int)info[0x80 / 4]); }
+        if (call) { word = word_before = call[4] == SCREEN_CALL ? call[5] : NO_WORD; type = before = call[4] == KEY_CALL && call[5] == KEY_VOICE ? call[6] : 9; LOG("[wheel] the voice button can be heard, program %d of %d", id, (int)info[0x80 / 4]);
+          key_said = key_before = call[4] == KEY_CALL ? (call[5] & 0xFFFF) << 16 | (call[6] & 0xFFFF) : NO_WORD;      /* the call that lies there from before is not a new key */
+          head_said = head_before = heading(call);
+          LOG("[keys] the car's last call to its own Android Auto so far: %x", call[4]); }
         else if (!told++) LOG("[wheel] the voice button cannot be heard yet: %s", !info ? "no list of programs" : id < 0 ? "the car's own Android Auto is not in it" : "it has no calls");
         if (!call && info && !listed) { listed = 1; names(info); }
       }
       if (!call) { Sleep(2000); continue; }
     }
     u32 f = call[4];
-    if (f != last && calls < 80) { calls++; LOGD("[wheel] the car calls %x", f); }     /* which calls come at all: only their numbers */
+    if (f != last) {                                   /* which calls come at all: only their numbers */
+      u32 i = 0;
+      if (calls < 4000 && ++calls < 4000) LOGD("[wheel] the car calls %x", f); else if (calls == 4000) { calls++; LOG("[keys] no more lines about the car's calls in this run"); }
+      while (i < kinds && kind[i] != f) i++;
+      if (i == kinds && kinds < 24) { kind[kinds++] = f; LOG("[keys] the car calls its own Android Auto with %x, for the first time in this run", f); }
+    }
     last = f;
+    /* The diagnostic version: every key the car tells its own Android Auto, not only the voice button, to see whether the car has noticed a
+     * press that never reached our window. Read twice the same, as the button below. Only read and written down.
+     * How to read a line: a call is written word by word over the one before it, its number first, so for a moment the key of the last call can stand
+     * under a new number. Such a line has another right behind it. A call that is overwritten within 4 ms is missed. The three words in front of a
+     * call are written down as they are: the first is not 0 while the call is still being written. They also tell a second call with the same key. */
+    u32 kt = f == KEY_CALL ? (call[5] & 0xFFFF) << 16 | (call[6] & 0xFFFF) : NO_WORD;
+    u32 head = kt != NO_WORD ? heading(call) : 0;
+    if (kt == key_before && head == head_before && (kt != key_said || head != head_said)) {
+      key_said = kt; head_said = head;
+      if (kt != NO_WORD && key_lines <= 4000) {
+        if (key_lines++ < 4000) LOG("[keys] the car tells its own Android Auto: key %u, %u (0 pressed, 1 held, 2 let go), words %x %x %x", kt >> 16, kt & 0xFFFF, call[1], call[2], call[3]);
+        else LOG("[keys] no more lines about the car's keys in this run");
+      }
+    }
+    key_before = kt; head_before = head;
     u32 w = f == SCREEN_CALL ? call[5] : NO_WORD;      /* read twice the same, as the button below: but this one is not waited for any longer */
     if (old_unit() && w == word_before && w != word) {
       word = w;

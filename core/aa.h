@@ -112,7 +112,7 @@ int aa_stage_of(const aa *s);
 int aa_map_coded(int w, int h, int *coded_w, int *coded_h);      /* the smallest size Android Auto has that holds w x h: its number, 0 if none does */
 void aa_touch(aa *s, int action, int index, const aa_point *p, int n);
 void aa_map_touch(aa *s, int action, int index, const aa_point *p, int n);      /* with map_touch: fingers on the driver display's map, in points of what is used of it */
-void aa_key(aa *s, int code, int down);
+int aa_key(aa *s, int code, int down);                 /* 1: handed to the phone, 0: no phone */
 int aa_voice(aa *s);                                   /* starts the assistant, as the voice button held in a car: 1 asked, -1 it listens already, 0 no phone */
 void aa_video_focus(aa *s, int ours);                  /* 1: show us, 0: the screen is another's */
 int aa_theme_trouble(const aa *s);                    /* 1: this phone went silent when it was asked for another theme in a running picture */

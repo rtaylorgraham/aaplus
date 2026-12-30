@@ -1085,7 +1085,7 @@ static int key(aa *s, int code, int down, int held)
   say(s, AA_DETAIL, "[aa] > key %d %s", code, held ? "held" : down ? "down" : "up");
   return 1;
 }
-void aa_key(aa *s, int code, int down) { key(s, code, down, 0); }
+int aa_key(aa *s, int code, int down) { return key(s, code, down, 0); }
 
 /* The unit's own Android Auto sends just this one message: the search key, down, as a long press. No "up" follows.
  * If the phone does not listen after that, aa_tick asks in other ways. */

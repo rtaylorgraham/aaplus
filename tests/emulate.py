@@ -630,6 +630,7 @@ def on_call(_uc, at, _size, _):
     elif n.startswith("?registerApp"): tiles.append(wstr(u32(arg(1))))
     elif n.startswith("?type@QEvent"): r = u32(arg(0))
     elif n.startswith("?key@QKeyEvent"): r = u32(arg(0) + 4)
+    elif n.startswith("?isAutoRepeat@QKeyEvent"): r = u32(arg(0) + 8)
     # the driver display's plane, see Plane
     elif n in ("NGFX_CreatePixmapSurface", "NGFX_DeletePixmapSurface", "NGFX_GetSurfaceInfo") or "NPrimarySurface@@" in n or "@NSurface@@" in n or "NUGMAccess@@" in n:
         Plane.map(); Plane.calls.append(n)
@@ -985,9 +986,9 @@ def place(state):
     emit("notifyWillSetWidgetState()"); advance(100); emit("notifyDidSetWidgetState()")
 
 
-def window_event(kind, key=0):
+def window_event(kind, key=0, again=0):
     shell = links["finger(int,int,int,int)"][0]
-    w32(SCRATCH + 192, kind, key)
+    w32(SCRATCH + 192, kind, key, again)
     return call(u32(u32(shell) + 4 * 5), shell, 0x7000F000, SCRATCH + 192) & 0xFF
 
 
@@ -1139,6 +1140,15 @@ def story_1():
     check("two fingers", p.touches == [(0, 0, [(314, 360, 0)]), (5, 1, [(314, 360, 0), (0, 719, 1)]), (2, 0, [(251, 360, 0), (0, 719, 1)]), (6, 0, [(251, 360, 0), (0, 719, 1)]), (1, 0, [(0, 719, 1)])], p.touches)      # an up is told where the finger was last seen
     check("the car's buttons", window_event(6, 0x01000083) and window_event(7, 0x01000083) and window_event(7, 0x01000086)); advance(100)
     check("reach the phone once each", p.keys == [(87, 1), (87, 0), (85, 1), (85, 0)], p.keys)
+    advance(400); state_then = ", state 4, window shown, focus not told, sound ours, phone connected, picture on: "
+    check("the diagnostic version writes down what came of each", all(t in the_log() for t in ("[keys] 1000083 down" + state_then + "sent to the phone", "[keys] 1000083 up" + state_then + "the end of that press, nothing more to send", "[keys] 1000086 up" + state_then + "sent to the phone at its end")), the_log()[-1500:])
+    check("what the window is told about itself, and a key of another kind, are written down and left alone", not window_event(9) and not window_event(8) and not window_event(6, 0x01000061) and not window_event(7, 0x01000061)); advance(400)
+    check("with the focus as the window was told", all(t in the_log() for t in ("[keys] the window has lost the focus, state 4", "[keys] the window has the focus, state 4", "[keys] 1000061 down, state 4, window shown, focus yes, sound ours, phone connected, picture on: not a button of ours, left alone")) and p.keys == [(87, 1), (87, 0), (85, 1), (85, 0)], (p.keys, the_log()[-1500:]))
+    told = lambda: the_log().count("told as a repeat, not sent")
+    check("repeats are taken and not sent", all(window_event(6, 0x01000083, 1) for _ in range(25))); advance(1200); n = told(); window_event(6, 0x01000083, 1); advance(400)
+    check("of them 20 are written down, then one a second", (n, told()) == (20, 21) and p.keys == [(87, 1), (87, 0), (85, 1), (85, 0)], (n, told(), p.keys))
+    window_event(6, 0x01000061); [window_event(6, 0x01000083, 1) for _ in range(3)]; advance(400)
+    check("and all again after a key that is none", told() == 24, told())
     # microphone, driving, night
     p.message(7, 0x8005, pb((1, 1), (4, 2))); advance(1500)
     check("the microphone is heard: %d bytes" % len(p.mic), len(p.mic) >= 2048 * 15 and ("mic", 20) in Car.log and p.mic[:2048] == struct.pack("<1024h", *[(k * 9) % 2000 - 1000 for k in range(1024)]))
@@ -1431,6 +1441,11 @@ def story_12():
     for i, n in enumerate(("HMIMAIN", "TEL", "ANDROIDAUTOX", "DIPO", "ANDROID", "RADIO", "PLAYER", "ANDROIDAUTO", "BT")): program(i, n)
     advance(2500); check("and finds it by its name", "can be heard, program 7 of 9" in the_log(), the_log()[-600:])
     hold(); check("held without a phone: nothing happens", "[wheel] no phone is connected" in the_log(), the_log()[-600:])
+    advance(400); check("the diagnostic version writes down each key the car tells its own app", "[keys] the car tells its own Android Auto: key 3, 0 (" in the_log() and "Android Auto: key 3, 2 (" in the_log(), the_log()[-900:])
+    tell(AA | 2, 5, 0); advance(100); tell(AA | 2, 5, 2); advance(500)
+    check("another key than the voice button too, and nothing is done with it", "Android Auto: key 5, 0 (" in the_log() and "Android Auto: key 5, 2 (" in the_log() and "[wheel] the voice button is" not in the_log().split("key 5, 0 (")[-1], the_log()[-900:])
+    window_event(6, 0x01000083); window_event(7, 0x01000086); advance(400)
+    check("a button without a phone is written down as not sent", "phone not connected, picture off: NOT sent: no phone to send it to" in the_log() and "picture off: NOT sent at its end" in the_log(), the_log()[-900:])
     p = new_phone(); plug(p); check("a phone is connected", session(p), p.stage)
     hold(); check("held: the phone gets one long press of the search key", (p.holds, p.keys) == ([(84, 1)], []), (p.holds, p.keys, the_log()[-600:]))
     p.message(0, 17, pb((1, 1))); advance(100); hold(); check("not again while it listens", len(p.holds) == 1, p.holds)

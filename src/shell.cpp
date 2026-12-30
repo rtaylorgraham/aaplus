@@ -106,7 +106,7 @@ public:
   AutoShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
     : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), quick(0), beats(0), seen(0),
       described(0), told_keys(0), logs_seen(~0u), pressed(0), touches(false), mouse_only(-1), shown(-1), told_size(0), told_taken(0), plane_rows(0), pages(0), top(0), smaller(false), last(), said(),
-      by_car(false), done(false), opened(false), at(0), at_since(0), since(0), last_ask(0), asked_closed(0), asked_open(0), born(GetTickCount()), tick(born), clock(wall()) { }
+      by_car(false), done(false), opened(false), at(0), at_since(0), since(0), last_ask(0), asked_closed(0), asked_open(0), born(GetTickCount()), tick(born), clock(wall()), focus(-1), sound_said(-1), told_window(0), told_again(0), told_sound(0), again_at(0) { }
 
   const QMetaObject *metaObject() const override { return &shell_meta; }
   void *qt_metacast(const char *name) override { return name && same(name, "AutoShell") ? this : QObject::qt_metacast(name); }
@@ -205,7 +205,7 @@ public:
     case 18: if (v < 0 || v > 3) return; g_set.live_area = v; g_set.live_edge_x = g_set.live_edge_top = g_set.live_edge_y = -1; break;      /* how much of the live map the driver display's theme leaves free; exact numbers from the file give way to it; at the next connection */      /* pictures the phone sends ahead over a cable; it takes hold at the next connection */
     case 15: if (v < 60 || v > 400) return; g_set.dpi = v; break;
     case 13: if (pages != (v != 0)) { pages = v != 0; LOG("[view] %s", pages ? "the pages, with the phone's picture put away" : "back to the phone's picture"); set("pages", pages); show(); } return;
-    case 10: if (v == AA_KEY_PLAY_PAUSE || v == AA_KEY_NEXT || v == AA_KEY_PREVIOUS) session_key(v); return;
+    case 10: if (v == AA_KEY_PLAY_PAUSE || v == AA_KEY_NEXT || v == AA_KEY_PREVIOUS) LOG("[keys] a button of the page, %d: %s", v, session_key(v) ? "sent to the phone" : "NOT sent: no phone to send it to"); return;
     default: return;
     }
     if (mapped != (g_set.map && g_set.display)) session_map(!mapped);      /* only then: a stream that goes on must not lose its beginning */
@@ -229,16 +229,36 @@ public:
     /* a finger comes as a touch, or, on a unit whose Qt does not know touches, as a mouse: only then does the page take the mouse */
     if (type == 194 /* TouchBegin */ && mouse_only != 0) { LOG("[view] fingers come as touches"); mouse_only = 0; set("mouseOnly", 0); }
     if (type == 2 /* MouseButtonPress */ && mouse_only < 0) { LOG("[view] fingers come as a mouse: one at a time"); mouse_only = 1; set("mouseOnly", 1); }
+    /* The diagnostic version: what the window is told about itself (FocusIn 8, FocusOut 9, Show 17, Hide 18, WindowActivate 24, WindowDeactivate 25),
+     * and every key with the state it came in. What is done with a key is as before; only the lines are new.
+     * "sent" means handed to the connection; should it be dropped after that, the core writes a line of its own. */
+    if (type == 8 || type == 9 || type == 17 || type == 18 || type == 24 || type == 25) {
+      static const char *const told[] = { "has the focus", "has lost the focus", "is shown", "is hidden", "is the active one", "is no longer the active one" };
+      if (type == 8) focus = 1; else if (type == 9) focus = 0;
+      if (room(told_window, 3000, "the window")) LOG("[keys] the window %s, state %u", told[type == 8 ? 0 : type == 9 ? 1 : type == 17 ? 2 : type == 18 ? 3 : type == 24 ? 4 : 5], last.layoutState);
+      return false;
+    }
     if (type != QEvent::KeyPress && type != QEvent::KeyRelease) return false;
     QKeyEvent *k = reinterpret_cast<QKeyEvent *>(e);
     int key = button(k->key());
-    if (told_keys++ < 200) LOG("[view] key %x %s", k->key(), type == QEvent::KeyPress ? "down" : "up");
-    if (!key) return false;
-    if (k->isAutoRepeat()) return true;
-    /* at times only the end of a press is told */
-    if (type == QEvent::KeyPress) { pressed = key; session_key(key); }
-    else { if (pressed != key) session_key(key); pressed = 0; }
-    return true;
+    bool down = type == QEvent::KeyPress, again = k->isAutoRepeat(), ours = true;
+    const char *did;
+    if (!key) { did = "not a button of ours, left alone"; ours = false; }
+    else if (again) did = "told as a repeat, not sent";
+    else if (down) { pressed = key; did = session_key(key) ? "sent to the phone" : "NOT sent: no phone to send it to"; }
+    else {
+      /* at times only the end of a press is told */
+      if (pressed != key) did = session_key(key) ? "sent to the phone at its end" : "NOT sent at its end: no phone to send it to";
+      else did = "the end of that press, nothing more to send";
+      pressed = 0;
+    }
+    /* Repeats: 20 after each key that is none, then one a second. A press whose end got lost makes Qt call all later ones repeats, and that has to show. */
+    bool tell = !again || told_again < 20 || GetTickCount() - again_at >= 1000;
+    if (!again) told_again = 0; else if (tell) { told_again++; again_at = GetTickCount(); }
+    if (tell && room(told_keys, 6000, "keys"))
+      LOG("[keys] %x %s%s, state %u, window %s, focus %s, sound %s, phone %s, picture %s: %s", k->key(), down ? "down" : "up", again ? " again" : "", last.layoutState, allowed ? "shown" : "hidden",
+          focus < 0 ? "not told" : focus ? "yes" : "no", sound_ours ? "ours" : "another's", said.stage == AA_RUNNING ? "connected" : "not connected", said.projecting ? "on" : "off", did);
+    return ours;
   }
 
   /* the car has started the app, or woken it: see fullByItself */
@@ -454,6 +474,8 @@ private:
     said = u;
     if (other) show();
     else if (graph30_rows() != plane_rows) plane();
+    int sound_now = sound_ours != 0;
+    if (sound_now != sound_said) { sound_said = sound_now; if (room(told_sound, 3000, "the sound")) LOG("[keys] the car's sound is %s, state %u, window %s", sound_now ? "ours" : "another's", last.layoutState, allowed ? "shown" : "hidden"); }
     if (shown != 1 && logs_seen != log_count) { logs_seen = log_count; log_tail(lines, sizeof lines, 14); set("lines", lines); }
   }
 
@@ -508,6 +530,18 @@ private:
   int asked_closed, asked_open;
   unsigned born, tick;                                 /* slept */
   int clock;
+  int focus, sound_said;                               /* the diagnostic version: -1 not told yet, 0 no, 1 yes; what was logged last */
+  unsigned told_window, told_again, told_sound;        /* how many of its lines were written */
+  unsigned again_at;                                   /* the last repeat that was written down */
+
+  /* is there room for one more line about this? The last one says that there is none */
+  static bool room(unsigned &n, unsigned most, const char *what)
+  {
+    if (n > most) return false;
+    if (n++ < most) return true;
+    LOG("[keys] no more lines about %s in this run", what);
+    return false;
+  }
 };
 
 static void shell_static_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
