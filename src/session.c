@@ -295,7 +295,8 @@ void session_open(int wireless)
   c.map_dpi = g_set.map && g_set.display && !car_small_display() ? g_set.map_dpi : 0;
   wide = g_set.map == MAP_LIVE;
   c.map_w = wide ? AA_MAP_LIVE_W : AA_MAP_H;
-  c.map_theme = g_set.map_theme ? g_set.map_theme : (at_night ? 2 : 1);     /* 0: follow the app's Theme (day or night as the car, unless set by hand), like the big picture; 1/2 force it */
+  c.map_theme = g_set.map_theme;                       /* 0: no theme is named, and the phone draws this map by the night sensor, which has the app's Theme (day or night as the car, unless set by hand), also when it
+                                                          changes. A theme that is named stays until the phone connects again: a map that began by day stayed light into the night. 1/2 force it */
   wide = wide && c.map_dpi;
   ours_map = wide && old_unit();                       /* a 3.2 has the same map, and shows it with map.c and plane.c */
   c.map_ahead = ours_map ? 2 : wide ? 3 : 1;           /* the faster units take one more, and pass over what is late */

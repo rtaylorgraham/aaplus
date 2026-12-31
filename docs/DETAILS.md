@@ -112,7 +112,7 @@ picture of the map. A unit that cannot do that shows question marks, and the log
 
 ## Day and night in Google Maps
 Choose **Settings → Theme → Auto** (`night = 0`) in Android Auto+. Leave the phone's Android Auto theme on automatic if it offers that choice.
-**Light** and **Dark** override the car. These choices apply to the phone's picture. The Android Auto+ settings page itself stays dark.
+**Light** and **Dark** override the car. These choices apply to the phone's picture and to the live map on the driver display, also while the phone is connected. The Android Auto+ settings page itself stays dark.
 
 The app checks the [live Sensus signal](https://github.com/aaayd/SensusAndroidAutoPlus/commit/1aa1eefaf265552aacd42a66f8fc667acb4510c7) every two seconds.
 It follows the car's switch to night or day, including in tunnels if Sensus reports the change. The stored `GetNightMode` value can stay on day after dark.

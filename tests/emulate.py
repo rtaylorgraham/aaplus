@@ -2713,6 +2713,26 @@ def story_137():
     emit("command(int,int)", 31, 1); advance(800); check("a pinch without the test: nothing is sent", not p.map_touches and "no live map that takes fingers" in the_log(), p.map_touches)
 
 
+def story_190():
+    """the live map goes from day to night and back with the car while it runs, as the big picture does, and with the Theme chosen by hand"""
+    def map_dark(p):                                     # as phones do it: a theme named when it connects stays for good, without one the map goes by the night sensor
+        named = dict(unpb(dict(unpb(one(p.services[11][1], 4)))[11])).get(4, 0)
+        told = [one(unpb(one(m, 10)), 1) for c, _, k, m in p.got if (c, k) == (3, 0x8003) and one(m, 10) is not None]
+        return named == 2 if named else told[-1] == 1
+
+    Car.signal = 1
+    start(); place(4); emit("command(int,int)", 12, 3); advance(2500); p = new_phone(); plug(p); check("up, by day, with the live map", session(p) and 11 in p.services); advance(2500)
+    check("by day it is light", not map_dark(p), p.services[11])
+    Car.signal = 2; advance(6000); check("the car says night: it is dark, in the same connection", map_dark(p) and Usb.phone is p, p.services[11])
+    Car.signal = 1; advance(6000); check("day again: light", not map_dark(p))
+    emit("command(int,int)", 6, 2); advance(2500); check("Theme set to Dark by day: dark", map_dark(p))
+    emit("command(int,int)", 6, 0); advance(2500); check("Theme back on Auto: as the car", not map_dark(p))
+    check("no new layout is sent for it: a theme in one ended the connection of phones", not [1 for c, _, k, m in p.got if (c, k) == (11, 0x8009)])
+    unplug(); Car.signal = 2; advance(4000); p = new_phone(); plug(p); check("connected by night", session(p)); advance(2500)
+    check("it is dark", map_dark(p), p.services[11])
+    Car.signal = 1; advance(6000); check("and light when the day comes", not map_dark(p), p.services[11])
+
+
 def story_138():
     """an IHU 3.0: what the car tells its own Android Auto about the screen is heard too. 0 comes half a second before the camera"""
     AA = 0x210000
