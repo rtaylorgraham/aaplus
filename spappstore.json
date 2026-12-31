@@ -6,17 +6,27 @@
     {
       "id": "0x000000DA",
       "name": "Android Auto+",
-      "version": "3.8.3-compact.2-diag1",
-      "versionCode": 85,
-      "summary": "Unofficial copy of aaayd's Android Auto+ 3.8.3, compact song on the driver display. Diagnostic: also writes every press of a media button to the log. For IHU 3.2.",
+      "version": "3.8.3-compact.3",
+      "versionCode": 86,
+      "summary": "Unofficial copy of aaayd's Android Auto+ 3.8.3, compact song on the driver display. New: the map on the driver display changes between day and night with the main screen. For IHU 3.2.",
       "author": "aaayd, changed by rtaylorgraham",
-      "url": "packages/0x000000DA-3.8.3-compact.2-diag1.zip",
-      "size": 1912718,
-      "sha256": "f982c62100a7e8a2057e87ec68a3654dd2ae3030041623455136a2371070b64e",
+      "url": "packages/0x000000DA-3.8.3-compact.3.zip",
+      "size": 1912657,
+      "sha256": "65e7215faa5f5b021bf81f646aa74a555a341c9b8ef1c14cffc250210519d3a7",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "3.8.3-compact.2-diag1",
+          "versionCode": 85,
+          "url": "packages/0x000000DA-3.8.3-compact.2-diag1.zip",
+          "size": 1912718,
+          "sha256": "f982c62100a7e8a2057e87ec68a3654dd2ae3030041623455136a2371070b64e",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "3.8.3-compact.2",
           "versionCode": 84,
