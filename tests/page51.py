@@ -47,7 +47,7 @@ Item {
     property var steps: [
         function () { check("both files load", l.status === Loader.Ready && r.status === Loader.Ready, ""); put(full); put({ version: "0.1.0", identity: 2 }) },
         function () { looks("a broken stick certificate", ["headunit.crt", "built-in certificate", "Your certificate cannot be used"]); put({ identity: 1, head: "Connect your phone", detail: "Plug it in (if it is, take it out and put it in again), or put the car on the phone's Wi-Fi hotspot." }) },
-        function () { looks("waiting", ["Connect your phone", "Try again", "Start head unit server"]); put({ leaf: 1 }) },
+        function () { looks("waiting", ["Connect your phone", "Try again", "How to connect"]); put({ leaf: 1 }) },
         function () { looks("settings", ["Settings", "1080p", "Resolution"]); check("it is dark", Qt.colorEqual(p.back, "#131314"), p.back); put({ leaf: 2, lines: "one\\ntwo\\nthree" }) },
         function () { looks("log", ["three", "Android Auto+ 0.1.0"]); put({ leaf: 0, connected: 1, stage: 3 }) },
         function () { check("the step is kept", p.got === 3, p.got); looks("connecting", ["Consent"]); put({ stage: 8, head: "It did not work", detail: "The phone takes no data" }) },

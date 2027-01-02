@@ -156,7 +156,7 @@ class Unit:
         uc.hook_add(UC_HOOK_CODE, self.call, begin=self.STUB + 16, end=self.STUB + 0xFFFF)
         self.heap, self.free, self.size = self.HEAP, collections.defaultdict(list), {}
         self.count, self.lengths, self.where = 0, {}, collections.Counter(); self.low = self.STACK + 0x100000
-        t = self.run(base + entry, thumb=0); self.open, self.push, self.close, self.most, self.used = struct.unpack("<5I", uc.mem_read(t, 20))
+        self.table = t = self.run(base + entry, thumb=0); self.open, self.push, self.close, self.most, self.used = struct.unpack("<5I", uc.mem_read(t, 20))
         self.hook = None
 
     def call(self, uc, at, n, _):

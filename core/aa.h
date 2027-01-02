@@ -22,8 +22,8 @@ enum aa_event {
   AA_EV_MIC,                                           /* a: 1 open, 0 close */
   AA_EV_TURN,                                          /* a: aa_sign, b: 1 the phone guides, 0 it does not, text: what to do, or the street */
   AA_EV_DISTANCE,                                      /* text: how far it is to there, "350 m" */
-  AA_EV_SONG,                                          /* a: 0 the title, 1 who plays it, 2 the album, text */
-  AA_EV_PLAYING,                                       /* a: 1 it plays, 0 it does not */
+  AA_EV_SONG,                                          /* a: 0 the title, 1 who plays it, 2 the album, text; 3 how long it is, b: in s, 0: not said. That one comes first */
+  AA_EV_PLAYING,                                       /* a: 1 it plays, 0 it does not, b: how far into the song it is, in s. Each second while it plays */
   AA_EV_MAP,                                           /* a: 1 the small map starts, 0 it stops */
   AA_EV_LANES,                                         /* text: the lanes before the next turn, from the left, a space between them. Of a lane each arrow, 1 to 9 (LaneShape:
                                                           straight, then left and right of slight, normal, sharp, U-turn; 0 unknown), and 'A' + this if it is one to take: "4 B1 B".
@@ -45,7 +45,7 @@ typedef struct {
   void (*wake)(void *ctx);                             /* aa_next_out has something */
   u32 (*ms)(void *ctx);
   void (*cover)(void *ctx, const u8 *p, u32 n);        /* the song's picture as a file, PNG or JPEG; n 0: it has none. After AA_EV_SONG. */
-  void (*map)(void *ctx, const u8 *p, u32 n, int config);               /* as video, of the small map; aa_map_done follows */
+  void (*map)(void *ctx, const u8 *p, u32 n, u32 ts, int config);       /* as video, of the small map; aa_map_done follows */
   void (*turn_picture)(void *ctx, const u8 *p, u32 n);  /* with turn_pictures: the navigation app's own picture of the next turn, a PNG as a rule; n 0: this turn came without one. Before AA_EV_TURN */
   void (*aac)(void *ctx, const u8 *p, u32 n);          /* the music, in place of `audio`, when the phone has chosen to send it as AAC: a piece of a stream of ADTS frames */
 } aa_host;
@@ -64,6 +64,7 @@ typedef struct {
   int map_w;                                           /* how much of its width: AA_MAP_H for a square, AA_MAP_LIVE_W for the whole plane of a 12.3-inch display */
   int map_pic_w, map_pic_h;                            /* 0: as map_w says. Else a picture of this size is asked for, in the middle of the smallest size Android Auto has that
                                                           holds it, see aa_map_coded. Odd numbers too: the phone then leaves one point more empty at the right or below */
+  int map_no_card;                                      /* 1: the phone leaves the next turn out of that map: it is shown by us, or wanted nowhere. 0: the navigation app draws its own card into it */
   int map_beside;                                       /* 1: it runs beside the big picture, from the start and during a call too, told to the phone as it was seen to work on an IHU 3.0 */
   int map_ahead;                                        /* so many of its pictures may be on their way unanswered; 0: one */
   int map_theme;                                       /* 0: by day and night as the big picture, 1: light, 2: dark, whatever the hour: the driver display is dark all day */
@@ -80,10 +81,16 @@ typedef struct {
   int ui_theme;                                        /* 0: the phone chooses the colours of its own bars and menus (dark, as seen). 1: told light by day and dark by night as it
                                                           connects, and kept until it connects again. 2: told anew when day turns to night, into a picture that has run a while, which ended
                                                           the connection with the one phone it was tried on. 3: told "automatic", for the phone to go by the night sensor itself */
-  char bluetooth[20];                                  /* the car's address, "" to leave calls to the car's own Bluetooth */
+  char bluetooth[20];                                  /* the car's address: the phone then sees to it that it is connected for calls, and sends their sound there. "": it is not told, and a call goes
+                                                          where the phone finds a way at that moment, which may be the phone itself */
+  int bluetooth_waits;                                 /* 1: a phone that asks is told to wait until aa_calls. One that the car does not know would try to pair again and again */
   int protocol;                                        /* 1 to 7: version 1.x is asked for; from 10 on both numbers, 43 is 4.3. From there on the phone leaves its card with the next turn out of the map */
   char name[40], version[24];
   u8 seed[32];                                         /* random */
+  /* The car's hotspot, for a phone on the cable to keep: it then knows this car as one it can come to without one. Offered with all of the address (as
+   * text, capitals and colons), the name and the password, and `bluetooth`; else "" */
+  char wifi_address[20], wifi_name[36], wifi_key[68];
+  int wifi_channel;                                    /* 0: not said */
 } aa_config;
 
 #define AA_MAP_W 800
@@ -112,7 +119,8 @@ int aa_stage_of(const aa *s);
 int aa_map_coded(int w, int h, int *coded_w, int *coded_h);      /* the smallest size Android Auto has that holds w x h: its number, 0 if none does */
 void aa_touch(aa *s, int action, int index, const aa_point *p, int n);
 void aa_map_touch(aa *s, int action, int index, const aa_point *p, int n);      /* with map_touch: fingers on the driver display's map, in points of what is used of it */
-int aa_key(aa *s, int code, int down);                 /* 1: handed to the phone, 0: no phone */
+void aa_key(aa *s, int code, int down);
+int aa_talking(const aa *s);                           /* 1: a voice session runs, the assistant's */
 int aa_voice(aa *s);                                   /* starts the assistant, as the voice button held in a car: 1 asked, -1 it listens already, 0 no phone */
 void aa_video_focus(aa *s, int ours);                  /* 1: show us, 0: the screen is another's */
 int aa_theme_trouble(const aa *s);                    /* 1: this phone went silent when it was asked for another theme in a running picture */
@@ -124,6 +132,8 @@ void aa_map_done(aa *s, int frames);
 void aa_audio_focus(aa *s, int state, int by_itself);  /* AA_FOCUS_..., by_itself: not the answer to a wish of the phone */
 void aa_driving(aa *s, int bits);
 void aa_night(aa *s, int night);
+void aa_phone_bluetooth(aa *s, char out[18]);          /* the phone's address in Bluetooth, "": it has not asked for the car's. Not for a log */
+void aa_calls(aa *s);                                  /* with bluetooth_waits: a phone has been in the car's Bluetooth, so this one need not wait any more */
 void aa_location(aa *s, int lat_e7, int lon_e7);       /* where the car is, in degrees x 10^7 */
 void aa_mic(aa *s, const short *pcm, int samples);
 typedef struct { u32 in_bytes, out_bytes, in_frames, video_frames, video_bytes, audio_bytes[AA_STREAMS], mic_bytes, mic_left_out, touches, ping_ms, queued, foreign, music_kind; } aa_counts;      /* music_kind: what the phone has set the music up as, 1 plain, 4 AAC, 0 not yet; foreign: signs, before TLS is up, that another program reads or writes as well */

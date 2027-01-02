@@ -6,7 +6,7 @@
 #include <stdarg.h>
 
 static int fails, checks;
-static char said[1 << 16], calls[1 << 14];
+static char said[1 << 16], calls[1 << 14], told_pace[900], told_touch[600];
 static void check(const char *what, int ok) { checks++; printf("%s %s\n", ok ? "ok   " : "FAIL ", what); if (!ok) fails++; }
 static void called(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(calls + strlen(calls), sizeof calls - strlen(calls) - 1, f, a); va_end(a); }
 
@@ -17,6 +17,7 @@ void log_line(int level, const char *f, ...)
   char t[600]; va_list a; (void)level;
   for (char *p = (char *)f; (p = strstr(p, "%S")); ) p[1] = 'l', memmove(p + 3, p + 2, strlen(p + 2) + 1), p[2] = 's';
   va_start(a, f); vsnprintf(t, sizeof t, f, a); va_end(a);
+  if (!strncmp(t, "[pace]", 6)) { char *to = strstr(t, "finger") ? told_touch : told_pace; if (!to[0]) strcpy(to, t); }
   if (strlen(said) + strlen(t) + 2 < sizeof said) { strcat(said, t); strcat(said, "\n"); }
 }
 int fmt(char *out, int cap, const char *f, ...) { va_list a; va_start(a, f); int n = vsnprintf(out, (size_t)cap, f, a); va_end(a); return n; }
@@ -78,6 +79,8 @@ static hr query(thing *o, const guid *g, void **out)
   t->refs++;
   return 0;
 }
+/* Held: the decoder answers at once and gives its pictures later, as the unit's does; slot() is then the renderer's 33 ms, in which it takes one. */
+static int held_on, taken_n; static volatile int held; static u32 taken_no[3000], next_no, out_no;
 static hr decode(void *sample)
 {
   u8 *d = 0; int n = M(sample, 11)(sample), key = !M(sample, 7)(sample);
@@ -87,6 +90,7 @@ static hr decode(void *sample)
   if (!W.got && (!key || (d[4] & 31) != 7)) W.order_bad++;     /* the first one must be whole, with the stream's settings in front */
   W.got++;
   if (W.runs[0] != 2 || W.runs[1] != 2) { W.order_bad++; return 0; }
+  if (held_on) { next_no++; __atomic_add_fetch(&held, 1, __ATOMIC_SEQ_CST); return 0; }
   word = picture_address;
   of(OUT_SAMPLE)->at = (int)&word;
   hr r = M(W.relay_mem, 6, void *)(W.relay_mem, of(OUT_SAMPLE));
@@ -135,6 +139,7 @@ static int method(thing *o, int i, int a, int b, int c, int d)
   case REN_MEM * 100 + 6: {
     u8 *p = 0; M((void *)a, 3, u8 **)((void *)a, &p);
     if (the_mode != 12 || W.runs[1] != 2) W.order_bad++;         /* never a picture while the plane is not ours */
+    if (held_on && taken_n < 3000) taken_no[taken_n++] = out_no;
     W.address = *(u32 *)p; W.last++; return 0; }
   case OUT_SAMPLE * 100 + 3: *(void **)a = (void *)o->at; return 0;
   case OUT_SAMPLE * 100 + 11: return 4;
@@ -183,6 +188,8 @@ static int settings_of(int w, int h)                   /* start code, the settin
   return n + 8;
 }
 static void picture(int whole) { u8 p[300] = { 0, 0, 0, 1, (u8)(whole ? 0x65 : 0x41), 0x88 }; memset(p + 6, 0x5A, sizeof p - 6); graph30_give(p, sizeof p); }
+/* a picture that came from the phone just now and that the phone made at `stamp`; touch: the finger it answers, 0: none */
+static void picture_of(u32 stamp, u32 touch) { graph30_when(GetTickCount(), stamp, touch); picture(0); }
 static int until(volatile int *what, int is_, int ms) { for (int t = 0; t < ms && *what != is_; t += 5) Sleep(5); return *what == is_; }
 static int until_state(int s, int ms) { for (int t = 0; t < ms && graph30_state() != s; t += 5) Sleep(5); return graph30_state() == s; }
 static int refs(void) { int n = 0; for (int i = 1; i < KINDS; i++) if (i != OUT_SAMPLE) n += things[i].refs; return n; }
@@ -231,15 +238,85 @@ static void car_says(void)
 
   for (int i = 0; i < 3; i++) {                          /* a word that means something else than we believe */
     graph30_car_says(0); t = GetTickCount();
-    if (!i) check("0, and the display never changes: away for now", stays_away(3000));
+    if (!i) check("0, and the display never changes: away for now, twice as long as a camera has ever taken", stays_away(1600));
     for (int k = 0; k < 900 && graph30_state() != G30_PICTURE; k++) { picture(1); Sleep(10); }
-    if (!i) check("but never for good: back by itself within seven seconds", graph30_state() == G30_PICTURE && GetTickCount() - t < 7000);
+    if (!i) check("but never for good: back by itself within three seconds and a half", graph30_state() == G30_PICTURE && GetTickCount() - t < 3500);
   }
   graph30_car_says(0); check("three times in vain: the word is followed all the same", the_mode == 2 && strstr(said, "3 times in a row"));
   the_mode = 6; check("the display's mode still is", until_state(G30_READY, 1000) && the_mode == 6);
   the_mode = 2; graph30_close();
 }
 
+static void slot(void)                                 /* what is skipped costs the renderer no time: the next one is there in the same slot */
+{
+  static u32 word;
+  for (u32 n = W.last; held && W.last == n; ) {
+    __atomic_add_fetch(&held, -1, __ATOMIC_SEQ_CST); out_no++;
+    word = picture_address; of(OUT_SAMPLE)->at = (int)&word;
+    if (M(W.relay_mem, 6, void *)(W.relay_mem, of(OUT_SAMPLE)) || word != picture_address) W.order_bad++;
+  }
+}
+static u32 made_at;
+static void more(int n) { while (n--) { int h = (int)next_no + 1; made_at += 33; picture_of(made_at, 0); for (int t = 0; t < 1000 && (int)next_no != h; t++) Sleep(1); } }
+static void held_start(int backlog)
+{
+  fresh(); file_there = 0; the_mode = 2; held_on = 1; held = 0; taken_n = 0; next_no = out_no = 0; told_pace[0] = 0;
+  graph30_open(1280, 720, 320, 640, 748, 856); graph30_give(stream, (u32)settings_of(1280, 720)); graph30_place(10, 56, 748, 856); picture(1);
+  for (int t = 0; t < 2000 && next_no != 1; t++) Sleep(1);
+  more(backlog);
+}
+static u32 skipped(int from, u32 *close, u32 *row)     /* how many are missing, the fewest pictures from one gap to the next, the most in a row */
+{
+  u32 n = 0, last = 0; *close = 999; *row = 0;
+  for (int i = from ? from : 1; i < taken_n; i++) { u32 k = taken_no[i] - taken_no[i - 1] - 1; if (!k) continue; n += k; if (k > *row) *row = k; if (last && taken_no[i] - last < *close) *close = taken_no[i] - last; last = taken_no[i]; }
+  return n;
+}
+static void standing(void)
+{
+  u32 close, row, n; int from;
+  held_start(7);
+  for (int i = 0; i < 3; i++) { slot(); more(1); }
+  check("seven wait when the filters start: the first three are shown all the same", taken_n == 3 && taken_no[0] == 1 && taken_no[1] == 2 && taken_no[2] == 3);
+  for (int i = 0; i < 60; i++) { slot(); more(1); }
+  n = skipped(0, &close, &row);
+  check("a queue that stands is worked off while the phone sends without a pause: two seconds later at most two are there when one is taken", held <= 2);
+  check("one at a time, never two in a row nor two within eight, and every slot has its picture", n == 6 && row == 1 && close >= 8 && taken_n == 63);
+  from = taken_n; for (int i = 0; i < 100; i++) { slot(); more(1); }
+  check("and then none is skipped any more", !skipped(from, &close, &row) && taken_n == from + 100);
+  from = taken_n; for (int i = 0; i < 60; i++) { slot(); if (i & 1) more(2); }
+  check("nor when they come unevenly, none and then two", !skipped(from, &close, &row));
+  more(5); while (held) slot();
+  check("when the phone pauses, its last picture is shown", taken_no[taken_n - 1] == next_no);
+  { u32 paused = 9, left = 0; const char *c; for (int i = 0; i < 300 && !told_pace[0]; i++) { more(1); slot(); }
+    if ((c = strstr(told_pace, "phone itself paused "))) sscanf(c, "phone itself paused %u", &paused); if ((c = strstr(told_pace, "not shown "))) sscanf(c, "not shown %u", &left);
+    check("the log counts what was skipped, and does not take it for a pause of the phone's", paused == 0 && left >= 6); if (paused || left < 6) printf("      %s\n", told_pace); }
+
+  /* a finger is on the screen: nothing waits, so that the picture answers at once */
+  while (held) slot(); more(4); slot();
+  told_pace[0] = 0; from = taken_n; for (int i = 0; i < 60; i++) { graph30_finger(); slot(); more(1); }
+  n = skipped(from, &close, &row); check("that one is skipped once, and every slot has its picture", n == 1 && taken_n == from + 60); if (n != 1) printf("      %u\n", n);
+  Sleep(QUICK + 50); more(1); from = taken_n; for (int i = 0; i < 60; i++) { slot(); more(1); }
+  check("the finger is gone: one may wait again", !skipped(from, &close, &row));
+  { u32 of = 0, left = 0; const char *c; for (int i = 0; i < 400 && !told_pace[0]; i++) { more(1); slot(); }
+    if ((c = strstr(told_pace, "While touched: "))) sscanf(c, "While touched: %u, all of it %*u ms, not shown %u", &of, &left);
+    check("the log tells the pictures with a finger from the others", of >= 55 && of <= 90 && left == 1); if (left != 1) printf("      %s\n", told_pace); }
+  while (held) slot(); more(3); slot();
+  /* the decoder keeps one, or the count is wrong by one: that costs four at most, and the rule for the longer queue stays */
+  dec_in++; from = taken_n; for (int i = 0; i < 100; i++) { graph30_finger(); slot(); more(1); }
+  n = skipped(from, &close, &row); check("one that never comes out: four pictures at most in a touch, and the count is still believed", n >= 1 && n <= 5 && !pace_lost); if (n > 5) printf("      %u\n", n); dec_out++;
+  while (held) slot();
+
+  pace_lost = 1; from = taken_n; more(7); for (int i = 0; i < 60; i++) { slot(); more(1); }
+  check("while it is not known what is inside, nothing is skipped for it", !skipped(from, &close, &row));
+  while (held) slot();
+  Sleep(1200); check("after a pause nothing is inside: it is known again", !pace_lost && dec_in == dec_out);
+  dec_in += 3; from = taken_n; for (int i = 0; i < 400; i++) { more(1); slot(); }        /* three that the decoder took and never gives */
+  n = skipped(from, &close, &row);
+  check("a count that is wrong does not cost pictures for good", n <= 24 && pace_lost && !skipped(taken_n - 100, &close, &row));
+  Sleep(1200); check("and is put right in the next pause", !pace_lost && dec_in == dec_out);
+  check("the renderer never got a picture of anybody else's, nor the decoder its own changed", !W.order_bad);
+  held_on = 0; graph30_close();
+}
 int main(void)
 {
   int n;
@@ -264,6 +341,18 @@ int main(void)
   for (int i = 0; i < 5; i++) { picture(0); Sleep(20); }
   Sleep(100);
   check("every picture reaches the renderer", W.last == 6 && graph30_shown() == 6);
+
+  /* how even the pictures are: 300 of thirty a second by the phone's clock, sent faster than that here. In them one that came late, one pause of the phone's own */
+  told_pace[0] = told_touch[0] = 0;
+  { u32 stamp = 5000;
+    for (int i = 0; i < 300; i++) { if (i == 100) Sleep(90); if (i == 200) { stamp += 700; Sleep(90); } stamp += 33; picture_of(stamp, i == 250 ? GetTickCount() - 40 : 0); Sleep(2); }
+    Sleep(200); }
+  { u32 came = 0, late = 0, paused = 0, over = 0, left = 0; const char *a = strstr(told_pace, "came "), *b = strstr(told_pace, "shown "), *c = strstr(told_pace, "phone itself paused "), *d = strstr(told_pace, "not shown ");
+    if (a) sscanf(a, "came %*u/%u, %u", &came, &late); if (b) sscanf(b, "shown %*u/%*u, %u", &over); if (c) sscanf(c, "phone itself paused %u", &paused); if (d) sscanf(d, "not shown %u", &left);
+    check("the log says how even they were: the late one is counted, the phone's own pause apart from it", came >= 80 && late >= 1 && late <= 4 && over >= 1 && over <= 4 && paused >= 1 && paused <= 2 && left <= 12);
+    if (!told_pace[0] || !late || !over) printf("      %s\n", told_pace); }
+  { u32 a = 0, b = 999; if (told_touch[0]) sscanf(told_touch, "[pace] a finger on a still picture: the phone's next picture came %u ms later, and the renderer had it %u ms after that", &a, &b);
+    check("and how long a finger waited for its answer", a >= 35 && a <= 120 && b < 100); }
 
   calls[0] = 0; the_mode = 7;                           /* the camera, say, takes the display */
   check("another mode on the display: the picture steps aside", until_state(G30_READY, 1000));
@@ -331,6 +420,15 @@ int main(void)
   graph30_close(); CloseHandle(W.events); W.events = 0;
 
   car_says();
+  standing();
+
+  /* 1080 lines: the middle 960 of 1920 columns in the same place, 1088 lines in the decoder */
+  fresh();
+  check("1080: opens", graph30_open(1920, 1080, 480, 960, 748, 856) == 1 && graph30_state() == G30_READY);
+  check("1080: the decoder is promised all of it, the renderer the middle, as high on the screen as with 720", W.in_w == 1920 && W.in_h == 1080 && W.told_w == 960 && graph30_rows() == 840);
+  n = settings_of(1920, 1080); graph30_give(stream, (u32)n); picture(1); graph30_place(10, 56, 748, 856);
+  check("1080: the picture comes up, from column 480 on", until_state(G30_PICTURE, 3000) && W.address == picture_address + 480 && !W.bad_stream);
+  check("1080: closed, all given back", graph30_close() && !refs() && the_mode == 2);
 
   /* 5: a filter that never answers */
   fresh(); W.hang = REN;

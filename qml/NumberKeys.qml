@@ -37,7 +37,7 @@ Rectangle {
                         property string now: index === 0 ? kb.wide : kb.high
                         width: (kb.width - 48 - 58) / 2; height: 84; radius: 16; color: plane.card
                         border.width: kb.field === index + 1 ? 3 : 0; border.color: plane.chosen
-                        Text { anchors.centerIn: parent; text: parent.now !== "" ? parent.now : index === 0 ? "Width" : "Height"; color: parent.now !== "" ? plane.ink : plane.line; font.pixelSize: 34 }
+                        Text { anchors.centerIn: parent; text: parent.now !== "" ? parent.now : plane.tr(index === 0 ? "Width" : "Height"); color: parent.now !== "" ? plane.ink : plane.line; font.pixelSize: 34 }
                         MouseArea { anchors.fill: parent; onClicked: kb.field = index + 1 }
                     }
                 }
@@ -53,7 +53,7 @@ Rectangle {
                     Rectangle {
                         width: (kb.width - 48 - 20) / 3; height: 84; radius: 16; color: plane.card
                         Rectangle { anchors.fill: parent; radius: 16; color: plane.overTonal; opacity: hit.pressed ? 0.14 : 0 }
-                        Text { anchors.centerIn: parent; text: modelData; color: plane.ink; font.pixelSize: modelData.length > 1 ? 26 : 34 }
+                        Text { anchors.centerIn: parent; text: plane.tr(modelData); color: plane.ink; font.pixelSize: modelData.length > 1 ? 26 : 34 }
                         MouseArea { id: hit; anchors.fill: parent; onClicked: kb.press(modelData) }
                     }
                 }
@@ -64,6 +64,6 @@ Rectangle {
             Press { width: (kb.width - 48 - 12) / 2; label: "Cancel"; onHit: kb.visible = false }
             Press { width: (kb.width - 48 - 12) / 2; label: "Save"; strong: true; opacity: kb.w > 0 && kb.h > 0 ? 1 : 0.4; onHit: if (kb.w > 0 && kb.h > 0) { kb.visible = false; kb.accepted(kb.w, kb.h) } }
         }
-        Text { text: "200 to 3840 each"; color: plane.soft; font.pixelSize: 22 }
+        Text { text: plane.tr("200 to 3840 each"); color: plane.soft; font.pixelSize: 22 }
     }
 }

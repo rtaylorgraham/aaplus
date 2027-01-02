@@ -36,7 +36,7 @@ def build():
     dll = os.path.join(OUT, "core.dll")
     rsp = os.path.join(OUT, "link.rsp")
     open(rsp, "w").write("\n".join('"%s"' % o.replace("\\", "/") for o in objs))
-    names = "aa_new aa_identity aa_start aa_feed aa_next_out aa_tick aa_bye aa_drop aa_stage_of aa_touch aa_key aa_voice aa_map aa_map_again aa_map_done aa_video_focus aa_video_done aa_audio_focus aa_driving aa_night aa_location aa_mic id_make pb_text aac_size aac_init aac_reset aac_push aac_trouble fingers_reset fingers_sample fingers_tick fingers_let_go fingers_down fingers_counted"
+    names = "aa_new aa_identity aa_calls aa_start aa_feed aa_next_out aa_tick aa_bye aa_drop aa_stage_of aa_touch aa_key aa_voice aa_map aa_map_again aa_map_done aa_video_focus aa_video_done aa_audio_focus aa_driving aa_night aa_location aa_mic id_make pb_text aac_size aac_init aac_reset aac_push aac_trouble fingers_reset fingers_sample fingers_tick fingers_let_go fingers_down fingers_counted"
     d = os.path.join(OUT, "core.def")
     open(d, "w").write("EXPORTS\n" + "\n".join(names.split()) + "\n")
     subprocess.check_call(zig + ["cc", "-shared", "-o", dll, "@" + rsp] + ([d] if os.name == "nt" else []))
@@ -48,14 +48,14 @@ class Host(C.Structure):
     VIDEO = C.CFUNCTYPE(None, C.c_void_p, C.POINTER(C.c_ubyte), C.c_uint32, C.c_uint32, C.c_int)
     AUDIO = C.CFUNCTYPE(None, C.c_void_p, C.c_int, C.POINTER(C.c_ubyte), C.c_uint32)
     COVER = C.CFUNCTYPE(None, C.c_void_p, C.POINTER(C.c_ubyte), C.c_uint32)
-    MAP = C.CFUNCTYPE(None, C.c_void_p, C.POINTER(C.c_ubyte), C.c_uint32, C.c_int)
+    MAP = VIDEO
     WAKE, MS = C.CFUNCTYPE(None, C.c_void_p), C.CFUNCTYPE(C.c_uint32, C.c_void_p)
     _fields_ = [("ctx", C.c_void_p), ("log", LOG), ("event", EVENT), ("video", VIDEO), ("audio", AUDIO), ("wake", WAKE), ("ms", MS), ("cover", COVER), ("map", MAP), ("turn_picture", COVER), ("aac", COVER)]
 
 
 class Config(C.Structure):
-    _fields_ = [(n, C.c_int) for n in "width height fps margin_w margin_h dpi touch_w touch_h unacked rhd mic hide_clock map_dpi map_w map_pic_w map_pic_h map_beside map_ahead map_theme map_edge_x map_edge_top map_edge_y map_touch silence aac sound_ahead location turn_pictures touch_micros ui_theme".split()] + \
-               [("bluetooth", C.c_char * 20), ("protocol", C.c_int), ("name", C.c_char * 40), ("version", C.c_char * 24), ("seed", C.c_ubyte * 32)]
+    _fields_ = [(n, C.c_int) for n in "width height fps margin_w margin_h dpi touch_w touch_h unacked rhd mic hide_clock map_dpi map_w map_pic_w map_pic_h map_no_card map_beside map_ahead map_theme map_edge_x map_edge_top map_edge_y map_touch silence aac sound_ahead location turn_pictures touch_micros ui_theme".split()] + \
+               [("bluetooth", C.c_char * 20), ("bluetooth_waits", C.c_int), ("protocol", C.c_int), ("name", C.c_char * 40), ("version", C.c_char * 24), ("seed", C.c_ubyte * 32), ("wifi_address", C.c_char * 20), ("wifi_name", C.c_char * 36), ("wifi_key", C.c_char * 68), ("wifi_channel", C.c_int)]
 
 
 class Point(C.Structure):
@@ -77,7 +77,7 @@ class Unit:
         L = self.L = C.CDLL(dll)
         L.aa_new.restype = C.c_void_p
         for n in ("aa_identity", "aa_start", "aa_feed", "aa_next_out", "aa_tick", "aa_bye", "aa_drop", "aa_stage_of", "aa_touch", "aa_key", "aa_video_focus",
-                  "aa_video_done", "aa_audio_focus", "aa_driving", "aa_night", "aa_mic"):
+                  "aa_video_done", "aa_audio_focus", "aa_driving", "aa_night", "aa_calls", "aa_mic"):
             getattr(L, n).argtypes = None
         self.now, self.lines, self.events, self.video, self.audio, self.covers, self.turn_pictures = 5000, [], [], [], {0: b"", 1: b"", 2: b""}, [], []
         self.maps, self.aac = [], b""
@@ -89,7 +89,7 @@ class Unit:
                          Host.VIDEO(lambda _, p, n, ts, c: self.video.append((C.string_at(p, n), ts, c))),
                          Host.AUDIO(lambda _, s, p, n: self.audio.__setitem__(s, self.audio[s] + C.string_at(p, n))), Host.WAKE(lambda _: None), Host.MS(lambda _: self.now),
                          Host.COVER(lambda _, p, n: self.covers.append(C.string_at(p, n) if n else b"")),
-                         Host.MAP(lambda _, p, n, c: self.maps.append((C.string_at(p, n), c))), Host.COVER(lambda _, p, n: self.turn_pictures.append(C.string_at(p, n) if n else b"")), Host.COVER(lambda _, p, n: setattr(self, "aac", self.aac + C.string_at(p, n))))
+                         Host.MAP(lambda _, p, n, ts, c: self.maps.append((C.string_at(p, n), ts, c))), Host.COVER(lambda _, p, n: self.turn_pictures.append(C.string_at(p, n) if n else b"")), Host.COVER(lambda _, p, n: setattr(self, "aac", self.aac + C.string_at(p, n))))
         self.s = C.c_void_p(L.aa_new(C.byref(self.host), ALLOC, FREE))
         self.outbuf = C.create_string_buffer(0x4000)
 
@@ -248,6 +248,8 @@ def main():
         p = phone(trusts=trust)
         u.start(C.byref(u.config())); talk(u, p, chop=True)
         check("TLS with " + name, p.stage == "encrypted" and u.stage == CHANNELS and (not trust or p.peer is not None) and p.tls.version() == "TLSv1.2", (p.stage, u.stage, u.lines[-4:]))
+        said = [n for ch, control, mid, n in p.log if (ch, control, mid) == (0, False, 3)]
+        check("  its handshake is two messages, the hello and all the rest: a box refuses the rest in pieces", len(said) == 2, said)
     p = Phone(os.path.join(certs, "phone-zone.pem"), os.path.join(certs, "phone.key")); ident(read("unit-zone.pem"), read("unit.key"))
     u.start(C.byref(u.config(protocol=6))); talk(u, p, chop=True)
     check("a phone whose certificate has such dates, and ours too; version 1.6 asked for", p.stage == "encrypted" and u.stage == CHANNELS and p.asked == 6, (p.stage, u.stage, u.lines[-4:]))
@@ -366,13 +368,15 @@ def main():
     check("just past a turn it is 0 m, not four million km; and from 1 km on in km", [e[3] for e in ev()] == ["0 m", "0 m", "0 m", "999 m", "12.3 km"], ev())
     u.events.clear(); p.message(9, 0x8003, pb((1, 2))); talk(u, p); check("the end of the way", ev() == [(TURN, 0, 0, "")], ev())
     u.events.clear(); p.message(10, 0x8003, pb((1, "Secret Song"), (2, "Secret Band"), (3, "Album"))); p.message(10, 0x8001, pb((1, 2), (2, "App"), (3, 12))); p.message(10, 0x8001, pb((1, 3))); talk(u, p)
-    check("the song", ev() == [(SONG, 0, 0, "Secret Song"), (SONG, 1, 0, "Secret Band"), (SONG, 2, 0, "Album"), (PLAYING, 1, 0, ""), (PLAYING, 0, 0, "")], ev())
+    check("the song", ev() == [(SONG, 3, 0, ""), (SONG, 0, 0, "Secret Song"), (SONG, 1, 0, "Secret Band"), (SONG, 2, 0, "Album"), (PLAYING, 1, 12, ""), (PLAYING, 0, 0, "")], ev())
+    u.events.clear(); p.message(10, 0x8003, pb((1, "Secret Song"), (6, 234))); p.message(10, 0x8001, pb((1, 3), (3, 2**40))); p.message(10, 0x8003, pb((1, "Secret Song"), (6, neg(-1)))); talk(u, p)
+    check("how long it is; and what is no time of a song is none", [e[2] for e in ev() if e[:2] == (SONG, 3) or e[0] == PLAYING] == [234, 0, 0], ev())
     art = rnd.randbytes(180000); u.covers.clear(); p.message(10, 0x8003, pb((1, "Secret Song"), (4, art), (6, 200))); p.message(10, 0x8003, pb((1, "Secret Song"))); talk(u, p)
     check("and its cover, or that it has none", u.covers == [art, b""], [len(x) for x in u.covers])
     private = ["Secret", "Main Street", "High Street", "Ring Road", "Pixel", "Home", "test phone"]
     check("nothing private is in the log", not [x for x in u.lines if any(w in x for w in private)], [x for x in u.lines if any(w in x for w in private)][:3])
-    p.message(14, 0x8001, b"\x08\x01"); p.message(9, 0x8006, rnd.randbytes(50)); p.message(0, 0x77, rnd.randbytes(9)); talk(u, p)
-    check("what is not known is only written down", u.stage == RUNNING and any("channel 14" in x for x in u.lines))
+    p.message(15, 0x8001, b"\x08\x01"); p.message(9, 0x8006, rnd.randbytes(50)); p.message(0, 0x77, rnd.randbytes(9)); talk(u, p)
+    check("what is not known is only written down", u.stage == RUNNING and any("channel 15" in x for x in u.lines))
     talk(u, p, ms=30000); check("it goes on for half a minute, with pings", u.stage == RUNNING and sum(1 for c, _, i, m in p.got if (c, i) == (0, 11)) >= 14)
 
     # ---- more waiting than fits, then all of it in order ----
@@ -403,15 +407,15 @@ def main():
 
     # ---- the small map ----
     MAP = 11
-    p = phone(trusts=own); u.start(C.byref(u.config(map_dpi=240, map_w=480))); u.maps.clear(); u.events.clear(); talk(u, p)
+    p = phone(trusts=own); u.start(C.byref(u.config(map_dpi=240, map_w=480, map_no_card=1))); u.maps.clear(); u.events.clear(); talk(u, p)
     m = p.services[11][1]; v = unpb(one(m, 4)); ui = unpb(one(v, 11))
     check("the map: a second screen for the driver display, square in the middle", p.services[11][0] == 3 and dict(m)[1] == 3 and dict(m)[6] == 1 and dict(m)[7] == 1 and dict(v)[1] == 1 and dict(v)[3] == 320 and dict(v)[5] == 240
           and dict(unpb(one(ui, 1)))[3] == 160 and dict(ui)[5] == 5 and p.services[12] == (4, [(5, 1)]), (m, v, ui))
     check("the big one is as before, without a kind", not [f for f, _ in p.services[1][1] if f in (6, 7)])
     p.open_all(); talk(u, p); check("set up, but it waits for the big picture", p.last(11, 0x8003) is not None and p.last(11, 0x8008) is None and u.stage == RUNNING)
     p.message(1, 0x8001, pb((1, 1), (2, 0))); p.data(1, 0, b"\0\0\0\1\x65big"); talk(u, p); check("then it is wanted", p.last(11, 0x8008) == [(1, 1)], p.last(11, 0x8008))
-    p.message(11, 0x8001, pb((1, 7), (2, 0))); p.message(11, 1, b"SPS"); p.data(11, 5, b"picture"); talk(u, p)
-    check("it comes, and does not mix with the big one", (MAP, 1, 0, "") in u.events and u.maps == [(b"SPS", 1), (b"picture", 0)] and u.video[-1][0].endswith(b"big"), u.maps)
+    p.message(11, 0x8001, pb((1, 7), (2, 0))); p.message(11, 1, b"SPS"); p.data(11, 5000, b"picture"); talk(u, p)
+    check("it comes with the phone's time for it, in ms, and does not mix with the big one", (MAP, 1, 0, "") in u.events and u.maps == [(b"SPS", 0, 1), (b"picture", 5, 0)] and u.video[-1][0].endswith(b"big"), u.maps)
     check("no answer until it is done", 11 not in p.acks); u.map_done(1); talk(u, p); check("which holds the phone back", p.acks[11] == 1 and p.last(11, 0x8004)[0] == (1, 7), p.last(11, 0x8004))
     p.message(11, 0x8007, pb((1, 0), (2, 1), (3, 0))); talk(u, p); check("asked for, answered on its own channel", [x[3] for x in p.got if x[0] == 11 and x[2] == 0x8008] == [[(1, 1)], [(1, 1)]])
     n = len(p.got); u.map_again(); talk(u, p); check("a whole picture is asked for by a moment without", [x[3] for x in p.got[n:] if x[0] == 11 and x[2] == 0x8008] == [[(1, 2)], [(1, 1)]])
@@ -423,7 +427,8 @@ def main():
         p = phone(trusts=own); u.start(C.byref(u.config(map_dpi=240 * (i % 2), map_w=480)))
     # ---- the live map of an IHU 3.0: beside the big picture, and the next turn is ours to show ----
     def told(**k): p = phone(trusts=own); u.start(C.byref(u.config(**k))); talk(u, p); return p
-    live = dict(map_dpi=140, map_w=640, map_beside=1, map_ahead=2, map_edge_x=80, map_edge_top=140, map_edge_y=44)
+    t = told(protocol=43, map_dpi=140, map_w=640); check("the app's own turn card: the phone is not told that the car shows the turns", 5 not in dict(unpb(dict(unpb(one(t.services[11][1], 4)))[11])), t.services[11])
+    live = dict(map_dpi=140, map_w=640, map_no_card=1, map_beside=1, map_ahead=2, map_edge_x=80, map_edge_top=140, map_edge_y=44)
     t = told(protocol=43, **live); check("no theme is told for the map unless one is chosen: the phone goes by the hour", 4 not in dict(unpb(dict(unpb(one(t.services[11][1], 4)))[11])), t.services[11])
     for theme in (1, 2):
         t = told(protocol=43, map_theme=theme, **live); check("the map's theme %d is told with what the gauges cover, and not for the big picture" % theme, dict(unpb(dict(unpb(one(t.services[11][1], 4)))[11])).get(4) == theme and 11 not in dict(unpb(one(t.services[1][1], 4))), t.services[11])
@@ -435,7 +440,7 @@ def main():
     t = told(protocol=43, ui_theme=3); check("ui_theme 3: automatic, and named", dict(unpb(dict(unpb(one(t.services[1][1], 4)))[11])).get(4) == 0)
     t = told(protocol=6, ui_theme=1); check("not for a phone that is asked for 1.6", 11 not in dict(unpb(one(t.services[1][1], 4))), t.services[1])
     before = told(bluetooth=b"00:11:22:33:44:55", hide_clock=1).told
-    live = dict(map_dpi=140, map_w=640, map_beside=1, map_ahead=2, map_edge_x=80, map_edge_top=140, map_edge_y=44)
+    live = dict(map_dpi=140, map_w=640, map_no_card=1, map_beside=1, map_ahead=2, map_edge_x=80, map_edge_top=140, map_edge_y=44)
     p = told(protocol=43, hide_clock=1, **live); o, m = (dict(unpb(one(p.services[k][1], 4))) for k in (11, 1))
     sides = lambda k: tuple(dict(unpb(one(unpb(o[11]), k)))[i] for i in (1, 2, 3, 4))      # top, bottom, left, right
     check("4.3 is asked for, from which on the phone leaves its card out of the map", p.asked == 43 and one(unpb(o[11]), 5) == 5, (p.asked, o))
@@ -448,6 +453,18 @@ def main():
     p.open_all(); p.message(4, 0x8000, pb((1, 4))); p.message(4, 0x8001, pb((1, 6))); u.aac, u.audio[0] = b"", b""; p.message(4, 1, b"\x11\x90"); p.data(4, 7, b"part one, "); p.data(4, 8, b"part two"); p.data(5, 8, b"\1\0"); talk(u, p)
     check("it comes as it is, more of it ahead, and every piece is answered, its settings too", (u.aac, u.audio[0], p.last(4, 0x8003)[1], p.acks[4], p.last(4, 0x8004)[0]) == (b"part one, part two", b"", (2, 16), 3, (1, 6)), (u.aac, u.audio[0], p.last(4, 0x8003), p.acks))
     p.message(4, 0x8000, pb((1, 1))); u.aac = b""; p.data(4, 9, b"\1\2\3\4"); talk(u, p); check("a phone that sends samples all the same is heard as well", (u.aac, u.audio[0]) == (b"", b"\1\2\3\4"), (u.aac, u.audio[0]))
+    ask = lambda p: (p.message(8, 0x8001, pb((1, "5C:F3:70:00:11:22"), (2, 4))), talk(u, p)); said = lambda p: [m for c, _, i, m in p.got if (c, i) == (8, 0x8002)]
+    p = told(bluetooth=b"00:11:22:33:44:55"); p.open_all(); ask(p); check("a phone that asks for the car's Bluetooth may connect", said(p) == [[(1, 0), (2, 1)]], said(p))
+    p = told(bluetooth=b"00:11:22:33:44:55", bluetooth_waits=1); p.open_all(); ask(p); check("or is to wait", said(p) == [[(1, (1 << 64) - 10), (2, 0)]], said(p))
+    u.calls(); talk(u, p); u.calls(); talk(u, p); check("until the car has one there, said once", said(p)[1:] == [[(1, 0), (2, 1)]], said(p))
+    p = told(bluetooth=b"00:11:22:33:44:55", bluetooth_waits=1); u.calls(); talk(u, p); check("one that has not asked is told nothing", said(p) == [], said(p)); p.open_all(); ask(p); check("and may connect at once when it does", said(p) == [[(1, 0), (2, 1)]], said(p))
+    check("no address is in the log", not [x for x in u.lines if "00:11:22" in x or "5C:F3" in x])
+    all_of_it = dict(bluetooth=b"00:11:22:33:44:55", wifi_address=b"00:10:02:1A:2B:40", wifi_name=b"Our car", wifi_key=b"a good password", wifi_channel=6)
+    p = told(**all_of_it); check("the car's hotspot is offered to a phone on the cable, with its address", p.services[14] == (14, [(1, b"00:10:02:1A:2B:40")]) and p.services[8][1][0] == (1, b"00:11:22:33:44:55"), p.services.get(14))
+    p.open_all(); talk(u, p); check("it is told the rest as it opens the channel", p.last(14, 0x8002) == [(1, b"a good password"), (2, 5), (3, b"Our car"), (4, 6), (5, 1)], p.last(14, 0x8002))
+    k = len(p.got); p.message(14, 0x8001, b""); p.message(14, 0x7777, b"\x08\1"); talk(u, p); check("and when it asks; anything else there is let be", [i for c, _, i, m in p.got[k:] if c == 14] == [0x8002], p.got[k:])
+    for left in all_of_it:
+        if left != "wifi_channel": check("not offered without " + left, 14 not in told(**{a: b for a, b in all_of_it.items() if a != left}).services)
     check("and without it, all is as before", told(bluetooth=b"00:11:22:33:44:55", hide_clock=1).told == before)
     p = told(location=1); check("the car's position is offered when the unit has one", [unpb(s) for f, s in p.services[3][1]] == [[(1, 13)], [(1, 10)], [(1, 1)]], p.services[3])
     p.open_all(); talk(u, p); where = lambda: [unpb(one(m, 1)) for c, _, i, m in p.got if (c, i) == (3, 0x8003) and one(m, 1) is not None]

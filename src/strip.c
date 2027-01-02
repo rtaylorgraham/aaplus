@@ -171,8 +171,9 @@ int strip_set(int sign, const u8 *picture, int angle, const char *distance, cons
   int x = EDGE, end = STRIP_W - EDGE;
   if (roundy) {                                         /* drawn here, with the exit at its real angle, so every exit differs and the ring turns the right way */
     static u8 ring[SIGN_SIDE * SIGN_SIDE];
-    int cw = sign == AA_SIGN_ROUND_LEFT;
-    round_icon(ring, SIGN_SIDE, cw, round_bearing(cw, angle));
+    static int drawn, of_cw, of_way;                   /* it takes about as long as decoding a picture of the map, and the distance changes all the time */
+    int cw = sign == AA_SIGN_ROUND_LEFT, to = round_bearing(cw, angle);
+    if (!drawn || cw != of_cw || to != of_way) { round_icon(ring, SIGN_SIDE, cw, to); drawn = 1; of_cw = cw; of_way = to; }
     for (int j = 0; j < SIGN_SIDE; j++) for (int i = 0; i < SIGN_SIDE; i++) lay(x + i, (STRIP_H - SIGN_SIDE) / 2 + j, ring[j * SIGN_SIDE + i] + (ring[j * SIGN_SIDE + i] >> 7), INK);
   }
   else if (sign && picture) for (int j = 0; j < CAR_SIGN; j++) for (int i = 0; i < CAR_SIGN; i++) lay(x + i, (STRIP_H - CAR_SIGN) / 2 + j, picture[j * CAR_SIGN + i] + (picture[j * CAR_SIGN + i] >> 7), INK);
@@ -185,8 +186,73 @@ int strip_set(int sign, const u8 *picture, int angle, const char *distance, cons
 }
 
 static u32 look;                                       /* counts how often what strip_solid speaks of has changed */
-static int light;
+static int light, alone;
 void strip_light(int on) { if (light != on) song_waits = 1; light = on; }      /* written anew in the other colours */
+
+/* ---- the ground of the song alone: plain, or its cover over all of it, out of focus and dark enough for white letters ----
+ * The cover is made GW x GH points small once for each song, and drawn out again row by row as it is laid down: a second picture of 640x480 is not needed. */
+enum { GW = 40, GH = 30, REACH = 3, BRIGHT = 84 };    /* REACH: of the blur, three times over; BRIGHT: no point is lighter than this, of 255 */
+static u16 ground[GH][GW][3];                          /* red, green, blue, in 256ths */
+static int cover, ground_there;                        /* wanted; made, from the cover that is shown now */
+static u32 ground_look;
+static int on_cover(void) { return cover && alone && plays && ground_there; }
+static int by_day(void) { return light && !on_cover(); }
+void strip_ground(int on) { if (cover != on) song_waits = 1; if (!on) ground_there = 0; cover = on; }
+static void blur(int down)                             /* the mean of REACH points to each side; past the edge the last one counts again */
+{
+  int n = down ? GH : GW, lines = down ? GW : GH;
+  for (int l = 0; l < lines; l++) for (int c = 0; c < 3; c++) {
+    u32 v[GW];
+    for (int i = 0; i < n; i++) v[i] = down ? ground[i][l][c] : ground[l][i][c];
+    for (int i = 0; i < n; i++) {
+      u32 sum = 0;
+      for (int d = -REACH; d <= REACH; d++) { int k = i + d; sum += v[k < 0 ? 0 : k >= n ? n - 1 : k]; }
+      sum /= 2 * REACH + 1;
+      if (down) ground[i][l][c] = (u16)sum; else ground[l][i][c] = (u16)sum;
+    }
+  }
+}
+static void make_ground(const u32 *art)                /* the middle of the cover, 100x75 of its points, over 640x480 */
+{
+  enum { TALL = SONG_ART * 3 / 4, ABOVE = (SONG_ART - TALL) / 2 };
+  for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) {
+    int x0 = x * SONG_ART / GW, x1 = (x + 1) * SONG_ART / GW, y0 = ABOVE + y * TALL / GH, y1 = ABOVE + (y + 1) * TALL / GH;
+    u32 r = 0, g = 0, b = 0, n = 0;
+    for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++, n++) { u32 p = art[j * SONG_ART + i]; r += p >> 16 & 255; g += p >> 8 & 255; b += p & 255; }
+    ground[y][x][0] = (u16)(r * 255 / n); ground[y][x][1] = (u16)(g * 255 / n); ground[y][x][2] = (u16)(b * 255 / n);
+  }
+  for (int i = 0; i < 3; i++) { blur(0); blur(1); }
+  for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) {
+    u16 *p = ground[y][x];
+    u32 is = (p[0] * 77u + p[1] * 150u + p[2] * 29u) >> 16, k = is * 140 / 256 > BRIGHT ? BRIGHT * 256 / is : 140;
+    for (int c = 0; c < 3; c++) p[c] = (u16)(p[c] * k >> 8);
+  }
+}
+static void ground_row(int y, u32 *line, int from, int to)      /* row y of the 480, columns from to to-1 of the 640 */
+{
+  static const u8 grain[4][4] = { { 0, 128, 32, 160 }, { 192, 64, 224, 96 }, { 48, 176, 16, 144 }, { 240, 112, 208, 80 } };      /* so that no steps are seen in the dark colours */
+  enum { ACROSS = ((GW - 1) << 16) / 639, DOWN = ((GH - 1) << 16) / 479 };
+  u32 row[GW][3], at = (u32)y * DOWN, k = at >> 8 & 255; int j = (int)(at >> 16), below = j + 1 < GH ? j + 1 : j;
+  for (int x = 0; x < GW; x++) for (int c = 0; c < 3; c++) row[x][c] = (ground[j][x][c] * (256 - k) + ground[below][x][c] * k) >> 8;
+  for (int x = from; x < to; x++) {
+    u32 a = (u32)x * ACROSS, m = a >> 8 & 255, d = grain[y & 3][x & 3]; int i = (int)(a >> 16);
+    const u32 *p = row[i], *q = row[i + 1 < GW ? i + 1 : i];
+    line[x] = 0xFF000000u | ((p[0] * (256 - m) + q[0] * m) / 256 + d) >> 8 << 16 | ((p[1] * (256 - m) + q[1] * m) / 256 + d) >> 8 << 8 | ((p[2] * (256 - m) + q[2] * m) / 256 + d) >> 8;
+  }
+}
+static void lay_ground(u32 (*to)[STRIP_W], int rows, int y)      /* under what is written on it; y: of its first row on the 480 */
+{
+  if (on_cover()) for (int j = 0; j < rows; j++) ground_row(y + j, to[j] - STRIP_X, STRIP_X, STRIP_X + STRIP_W);
+  else for (int j = 0; j < rows; j++) for (int i = 0; i < STRIP_W; i++) to[j][i] = 0xFF000000u | (by_day() ? PAPER : DARK);
+}
+
+static u32 low_point(const u32 *art, int x, int y)     /* the cover below the map: the mean of what one of its points covers */
+{
+  int x0 = x * SONG_ART / LOW_ART, x1 = (x + 1) * SONG_ART / LOW_ART, y0 = y * SONG_ART / LOW_ART, y1 = (y + 1) * SONG_ART / LOW_ART;
+  u32 r = 0, g = 0, b = 0, n = 0;
+  for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++, n++) { u32 p = art[j * SONG_ART + i]; r += p >> 16 & 255; g += p >> 8 & 255; b += p & 255; }
+  return r / n << 16 | g / n << 8 | b / n;
+}
 
 int strip_song(const char *title, const char *artist, const u32 *art, u32 number)
 {
@@ -194,33 +260,63 @@ int strip_song(const char *title, const char *artist, const u32 *art, u32 number
   static u32 was;
   if (!art) number = 0;
   if (!song_waits && number == was && str_eq(t, title) && str_eq(a, artist)) return plays;
-  was = number; look++;
+  if (number ? number != was : cover != 2) ground_there = 0;
+  if (cover && number && !ground_there) { make_ground(art); ground_there = 1; }
+  was = number; look++; ground_look++;
   fmt(t, sizeof t, "%s", title); fmt(a, sizeof a, "%s", artist);
   plays = t[0] || a[0];
   song_waits = 0;
   if (!plays) return 0;
-  dot = song_dot; high = SONG_H;
-  for (int j = 0; j < SONG_H; j++) for (int i = 0; i < STRIP_W; i++) dot[j][i] = 0xFF000000u | (light ? PAPER : DARK);
-  int x = 0, y = (SONG_H - TUNE_H - (t[0] && a[0] ? SONG_LINE : 0) + 2) / 2;      /* + 2: the capitals stand in the middle, a letter has more room above it than below */
+  const font *f = alone ? &road_font : &tune_font;
+  int side = alone ? SONG_ART : LOW_ART, next = alone ? 38 : LOW_LINE;
+  dot = song_dot; high = alone ? SONG_H : LOW_H;
+  lay_ground(dot, high, alone ? ALONE_Y : SONG_Y);
+  int x = 0, y = (high - f->high - (t[0] && a[0] ? next : 0) + (alone ? 0 : 2)) / 2;      /* + 2: in the low band the capitals stand in the middle, a letter has more room above it than below */
   if (number) {
-    for (int j = 0; j < SONG_ART; j++) for (int i = 0; i < SONG_ART; i++) dot[(SONG_H - SONG_ART) / 2 + j][i] = 0xFF000000u | (art[j * SONG_ART + i] & 0xFFFFFF);
-    x = SONG_ART + 14;
+    for (int j = 0; j < side; j++) for (int i = 0; i < side; i++) dot[(high - side) / 2 + j][i] = 0xFF000000u | (alone ? art[j * SONG_ART + i] & 0xFFFFFF : low_point(art, i, j));
+    x = side + 14;
   }
-  if (t[0]) { song_waits |= write_line(2, &tune_font, t, x, y, STRIP_W - 2, light ? PRINT : INK, 0); y += SONG_LINE; }
-  if (a[0]) song_waits |= write_line(3, &tune_font, a, x, y, STRIP_W - 2, light ? FAINT : SOFT, 0);
+  if (t[0]) { song_waits |= write_line(2, f, t, x, y, STRIP_W - 2, by_day() ? PRINT : INK, 0); y += next; }
+  if (a[0]) song_waits |= write_line(3, f, a, x, y, STRIP_W - 2, by_day() ? FAINT : SOFT, 0);
   return 1;
 }
 
-static int alone;
-void strip_alone(int on) { if (alone != on) look++; alone = on; }
+/* ---- how far the song is ---- */
+static u32 time_dot[TIME_H][STRIP_W], time_look;
+static int timed;
+static void time_text(char *t, int cap, int s) { if (s < 3600) fmt(t, cap, "%d:%02d", s / 60, s % 60); else fmt(t, cap, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60); }
+void strip_time(int at, int lasts)
+{
+  static int was_at = -1, was_lasts, was_light;
+  static u32 was_ground;
+  char t[16];
+  if (lasts && at > lasts) at = lasts;
+  if (at == was_at && lasts == was_lasts && light == was_light && ground_look == was_ground) return;
+  was_at = at; was_lasts = lasts; was_light = light; was_ground = ground_look; time_look++;
+  timed = at > 0 || lasts > 0;
+  u32 ink = by_day() ? PRINT : INK, soft = by_day() ? FAINT : SOFT;
+  int full = lasts ? at * STRIP_W / lasts : 0;
+  lay_ground(time_dot, TIME_H, TIME_Y);
+  if (lasts) for (int j = 4; j < 10; j++) for (int i = 0; i < STRIP_W; i++) time_dot[j][i] = 0xFF000000u | (i < full ? ink : mix(time_dot[j][i] & 0xFFFFFF, soft, 80));
+  dot = time_dot; high = TIME_H;
+  time_text(t, sizeof t, at); print(&road_font, t, 2, 15, STRIP_W, soft);
+  if (lasts) { time_text(t, sizeof t, lasts); print(&road_font, t, STRIP_W - 2 - length(&road_font, t), 15, STRIP_W, soft); }
+}
+int strip_song_waits(void) { return song_waits; }
+int strip_timed(int y) { return alone && y >= TIME_Y && y < TIME_Y + TIME_H; }
+u32 strip_time_look(void) { return time_look; }
+
+void strip_alone(int on) { if (alone != on) { look++; song_waits = 1; } alone = on; }
 int strip_solid(int y) { return alone || (plays && y >= SONG_Y); }
 u32 strip_look(void) { return look + 1; }                /* never 0 */
 
 void strip_row(int y, u32 *line, int from, int to)
 {
   int at = alone ? ALONE_Y : SONG_Y, below = strip_solid(y);      /* there the map ends */
-  if (below) for (int x = from; x < to; x++) line[x] = 0xFF000000u | (light ? PAPER : DARK);
-  if (below ? !plays || y < at || y >= at + SONG_H : !there || y < STRIP_Y || y >= STRIP_Y + STRIP_H) return;
+  if (below && on_cover()) ground_row(y, line, from, to);
+  else if (below) for (int x = from; x < to; x++) line[x] = 0xFF000000u | (by_day() ? PAPER : DARK);
+  if (plays && timed && strip_timed(y)) { for (int i = 0, x = STRIP_X; i < STRIP_W; i++, x++) if (x >= from && x < to) line[x] = time_dot[y - TIME_Y][i]; return; }
+  if (below ? !plays || y < at || y >= at + (alone ? SONG_H : LOW_H) : !there || y < STRIP_Y || y >= STRIP_Y + STRIP_H) return;
   const u32 *s = below ? song_dot[y - at] : turn_dot[y - STRIP_Y];
   for (int i = 0, x = STRIP_X; i < STRIP_W; i++, x++) {
     u32 a = s[i] >> 24;

@@ -12,8 +12,8 @@ Card {
     Column {
         anchors { left: parent.left; leftMargin: 24; right: knob.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
         spacing: 2
-        Text { width: parent.width; elide: Text.ElideRight; text: me.name; color: plane.ink; font.pixelSize: 27 }
-        Text { objectName: me.objectName + "Hint"; visible: text !== ""; width: parent.width; elide: Text.ElideRight; text: me.hint; color: plane.soft; font.pixelSize: 21 }
+        Text { width: parent.width; elide: Text.ElideRight; text: plane.tr(me.name); color: plane.ink; font.pixelSize: 27 }
+        Text { objectName: me.objectName + "Hint"; visible: text !== ""; width: parent.width; elide: Text.ElideRight; text: plane.tr(me.hint); color: plane.soft; font.pixelSize: 21 }
     }
     Rectangle {
         id: knob

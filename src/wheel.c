@@ -5,6 +5,8 @@
  * in a named memory that keeps the last one until the next. We only read it, so nobody loses a call: no waiting on the events, no locks, no writing.
  *
  * Both memories begin with their size, 4 bytes that the unit's NProcSharedMemory puts before what it hands out; the places below count from behind it.
+ * In cars another call (8000) follows about 3 ms after the button's. So its words are taken as soon as they are seen, and a hold may miss its press.
+ *
  * UI_FUNCDB_SHAREDINFO_MEMORY: +0x80 number of programs, +0x88 + 128 * i the name of number i, "ANDROIDAUTO"
  * UI_FUNCDB_QUEUE_FUNCTION_ii: room, bytes written, bytes read, state, then from +0x10 on the function and its arguments, 4 bytes each */
 #include "unit.h"
@@ -63,7 +65,35 @@ static void names(const volatile u32 *info)            /* for the log: who is in
   LOG("[wheel] a list of %u bytes with %d programs: %s", info[-1], n, t);
 }
 
-static u32 heading(const volatile u32 *call) { return (call[1] * 31 + call[2]) * 31 + call[3]; }      /* the diagnostic version: the three words in front of a call, as one, to see that they changed */
+static u32 key_type(const volatile u32 *call)          /* of the button's call that lies there, 9: another call. Read twice the same a moment apart, as it is written word by word */
+{
+  static u32 key, kind, known;                         /* the one understood last: it lies there until the next call, and is not read twice again each time */
+  if (call[4] != KEY_CALL) { known = 0; return 9; }
+  if (known && call[5] == key && call[6] == kind) return key == KEY_VOICE ? kind : 9;
+  for (int tries = 0; tries < 8; tries++) {
+    u32 f = call[4], k = call[5], t = call[6];
+    if (f != KEY_CALL) { known = 0; return 9; }
+    for (volatile int i = 0; i < 3000; i++) { }        /* some microseconds */
+    __sync_synchronize();
+    if (call[4] == f && call[5] == k && call[6] == t) { key = k; kind = t; known = 1; return k == KEY_VOICE ? t : 9; }
+  }
+  return 9;
+}
+
+static void ask_phone(void)
+{
+  int r = session_voice();
+  LOG("[wheel] %s", r > 0 ? "the phone is asked to listen" : r < 0 ? "the phone listens already" : "no phone is connected");
+}
+
+/* ms until the next look. With a phone the next call follows within milliseconds, and nothing keeps the one before it. Without one the button has nobody
+ * to call, and a thousand looks a second would be all that the app does. An IHU 3.0 looks on as ever: the camera's word comes the same way */
+static u32 rest(u32 down)
+{
+  int stage = session_stage();
+  if (old_unit()) return down ? 1 : 2;
+  return stage > AA_IDLE && stage <= AA_RUNNING ? 1 : 50;
+}
 
 static DWORD wheel_thread(void *unused)
 {
@@ -71,8 +101,7 @@ static DWORD wheel_thread(void *unused)
   const volatile u32 *info = 0, *call = 0;
   HANDLE hi = 0, hc = 0;
   int id = -1, told = 0, listed = 0;
-  u32 type = 9, before = 9, down = 0, seen = 0, same = 0, last = 0, calls = 0, word = NO_WORD, word_before = NO_WORD, words = 0;
-  u32 kind[24], kinds = 0, key_said = NO_WORD, key_before = NO_WORD, head_said = 0, head_before = 0, key_lines = 0;      /* the diagnostic version: which calls were seen, and the last key told */
+  u32 type = 9, down = 0, alone = 0, seen = 0, last = 0, calls = 0, word = NO_WORD, word_before = NO_WORD, words = 0;
   (void)unused;
   Sleep(2000);
   u32 checked = GetTickCount() - 2000;
@@ -87,39 +116,16 @@ static DWORD wheel_thread(void *unused)
         id = now;
         wsprintfW(name, L"UI_FUNCDB_QUEUE_FUNCTION_%02d", id);
         if (id >= 0) call = shared(name, &hc, 0x1C);
-        if (call) { word = word_before = call[4] == SCREEN_CALL ? call[5] : NO_WORD; type = before = call[4] == KEY_CALL && call[5] == KEY_VOICE ? call[6] : 9; LOG("[wheel] the voice button can be heard, program %d of %d", id, (int)info[0x80 / 4]);
-          key_said = key_before = call[4] == KEY_CALL ? (call[5] & 0xFFFF) << 16 | (call[6] & 0xFFFF) : NO_WORD;      /* the call that lies there from before is not a new key */
-          head_said = head_before = heading(call);
-          LOG("[keys] the car's last call to its own Android Auto so far: %x", call[4]); }
+        if (call) { word = word_before = call[4] == SCREEN_CALL ? call[5] : NO_WORD; type = key_type(call); LOG("[wheel] the voice button can be heard, program %d of %d", id, (int)info[0x80 / 4]); }
         else if (!told++) LOG("[wheel] the voice button cannot be heard yet: %s", !info ? "no list of programs" : id < 0 ? "the car's own Android Auto is not in it" : "it has no calls");
         if (!call && info && !listed) { listed = 1; names(info); }
       }
       if (!call) { Sleep(2000); continue; }
     }
-    u32 f = call[4];
-    if (f != last) {                                   /* which calls come at all: only their numbers */
-      u32 i = 0;
-      if (calls < 4000 && ++calls < 4000) LOGD("[wheel] the car calls %x", f); else if (calls == 4000) { calls++; LOG("[keys] no more lines about the car's calls in this run"); }
-      while (i < kinds && kind[i] != f) i++;
-      if (i == kinds && kinds < 24) { kind[kinds++] = f; LOG("[keys] the car calls its own Android Auto with %x, for the first time in this run", f); }
-    }
+    u32 t = key_type(call), f = call[4];               /* the button first: a line in the log takes longer than its call stays */
+    if (f != last && calls < 80) { calls++; LOGD("[wheel] the car calls %x", f); }     /* which calls come at all: only their numbers */
     last = f;
-    /* The diagnostic version: every key the car tells its own Android Auto, not only the voice button, to see whether the car has noticed a
-     * press that never reached our window. Read twice the same, as the button below. Only read and written down.
-     * How to read a line: a call is written word by word over the one before it, its number first, so for a moment the key of the last call can stand
-     * under a new number. Such a line has another right behind it. A call that is overwritten within 4 ms is missed. The three words in front of a
-     * call are written down as they are: the first is not 0 while the call is still being written. They also tell a second call with the same key. */
-    u32 kt = f == KEY_CALL ? (call[5] & 0xFFFF) << 16 | (call[6] & 0xFFFF) : NO_WORD;
-    u32 head = kt != NO_WORD ? heading(call) : 0;
-    if (kt == key_before && head == head_before && (kt != key_said || head != head_said)) {
-      key_said = kt; head_said = head;
-      if (kt != NO_WORD && key_lines <= 4000) {
-        if (key_lines++ < 4000) LOG("[keys] the car tells its own Android Auto: key %u, %u (0 pressed, 1 held, 2 let go), words %x %x %x", kt >> 16, kt & 0xFFFF, call[1], call[2], call[3]);
-        else LOG("[keys] no more lines about the car's keys in this run");
-      }
-    }
-    key_before = kt; head_before = head;
-    u32 w = f == SCREEN_CALL ? call[5] : NO_WORD;      /* read twice the same, as the button below: but this one is not waited for any longer */
+    u32 w = f == SCREEN_CALL ? call[5] : NO_WORD;      /* read twice the same */
     if (old_unit() && w == word_before && w != word) {
       word = w;
       if (w != NO_WORD) {
@@ -128,25 +134,25 @@ static DWORD wheel_thread(void *unused)
       }
     }
     word_before = w;
-    u32 t = call[4] == KEY_CALL && call[5] == KEY_VOICE ? call[6] : 9;
-    if (down && GetTickCount() - down > 2000) down = 0;
-    same = t == before ? same + 1 : 0;
-    /* Read twice the same: a call is written word by word over the one before it. A hold whose press was not seen, as another call came right after
-     * it, has to stand for longer. */
-    if (t != type && same >= (t == HELD && !down ? 4u : 1u)) {
+    u32 now = GetTickCount();
+    /* A hold whose press was not seen: is it whole, or the next press or release half written over an old hold? That one becomes a press or a
+     * release at once; a whole one stays, or another call follows. */
+    if (alone && (t != HELD || now - alone > 20)) {
+      if (t == 9 || t == HELD) { LOG("[wheel] its press was not seen"); ask_phone(); }
+      alone = 0;
+    }
+    if (t != type) {
       type = t;
       if (t <= RELEASED && seen++ < 60) LOG("[wheel] the voice button is %s", what[t]);
-      if (t == PRESSED) down = GetTickCount() | 1;
-      else if (t == HELD && (!down || GetTickCount() - down > 500)) {
-        if (!down) LOG("[wheel] its press was not seen");
-        int r = session_voice();
-        LOG("[wheel] %s", r > 0 ? "the phone is asked to listen" : r < 0 ? "the phone listens already" : "no phone is connected");
+      if (t == PRESSED) down = now | 1;
+      else if (t == HELD && (!down || now - down > 2000)) { alone = now | 1; down = 0; }      /* a press that old is another one's: its release was not seen */
+      else if (t == HELD && now - down > 500) { ask_phone(); down = 0; }
+      else if (t == RELEASED) {
+        if (down && now - down >= 800 && now - down < 3000) { LOG("[wheel] it was held for %u ms, and the word for that was not seen", now - down); ask_phone(); }
         down = 0;
       }
-      else if (t == RELEASED) down = 0;
     }
-    before = t;
-    Sleep(down ? 1 : 2);                               /* the next call can follow within milliseconds, and nothing keeps the one before it */
+    Sleep(rest(down));
   }
   return 0;
 }

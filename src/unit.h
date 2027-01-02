@@ -54,7 +54,7 @@ typedef struct {
   int dpi;                                             /* what the phone is told, whatever the picture is; 0: as size says */
   int from_car_start;                                  /* the service that keeps the car's own Android Auto from the phone while the app is closed. 0: on an IHU 3.0 only, 1: on, 2: off */
   int decoder_30;                                      /* an IHU 3.0. 0: the unit's own filters and video plane (graph30.c), 1: vdp.c, a test */
-  int map_card;                                        /* 1: the phone draws the next turn into its live map itself, as a large card: the navigation app's own, which knows
+  int map_card;                                        /* 2: no next turn on the live map at all. 1: the phone draws the next turn into its live map itself, as a large card: the navigation app's own, which knows
                                                           a roundabout's exit where the message for our card does not (Waze). On the Advanced screen as "Turn by turn" */
   int wifi_aac;                                        /* 1: over Wi-Fi the music is asked for as AAC, which is much smaller; switched off by itself with a phone that sends none that can be used */
   int card_transparency;                               /* of the card with the next turn on the live map (strip.c), in percent: 0 hides the map behind it, 100 leaves only what is written */
@@ -79,7 +79,22 @@ typedef struct {
   int song_alone;                                      /* 1: with map_song, the song is there without the map. The phone goes on drawing its map, and strip.c paints it over: so the way to the display is the same */
   int hud_guidance;                                    /* 1: the next turn on the head-up display and in the driver display's own place for it (hud.c), in a car that has a head-up display. Off as it comes */
   int car_position;                                    /* 1: the phone is offered the position from the car's own GPS (an IHU 3.2). 0, as it comes: the phone uses its own */
+  char hotspot[20];                                    /* the address of the car's hotspot (its BSSID), typed in once; "": not known, see docs/WIRELESS.md */
+  int map_smooth;                                      /* an IHU 3.0. "Map motion" on the Advanced screen. 1, as it comes: the smoother live map, see cluster.c. 0: drawn as before */
+  int lines_30;                                        /* an IHU 3.0: the main picture has 1080 lines, as it comes, or 720. Back to 720 by itself if the unit's filters do not do it, see session_720 */
   int live_touch;                                      /* 1: a test. The phone is told that the driver display takes fingers, and Map zoom on the settings page sends a pinch. settings.txt only */
+  int song_cover;                                      /* what the song alone stands on. 0, as it comes: plain; 1: its own cover, blurred and darkened */
+  int keep_radio;                                      /* 2: as the car's own Android Auto: the radio goes on until the phone asks for the sound, then the car changes to this app; the phone is told to play when the car chooses it again. 1: a phone that wants to play as it connects, without anybody having asked for it in the car, does not get the car's sound: a radio that plays goes on. 0, as it comes: it gets it. Not on an IHU 3.0 */
+  int source_ours;                                     /* 1: this app was the car's source when it was last looked at, kept by radio.c: a car that starts with it goes on with it */
+  int last_source;                                     /* the number of the car's source that played last and was not a phone's, kept by radio.c */
+  int mic_claim;                                       /* 1: the car is asked for its microphone and for its noise canceler, as the unit's own Qt does it, and may then refuse a call its sound; 0, as it comes: it is only opened. Not on an IHU 3.0 */
+  int exact;                                           /* 1: with 1080 lines the phone lays itself out on as many points as the full-screen place has, and the picture is shown point for
+                                                          point instead of being made smaller. Off as it comes: tried in one car, a V60 of 2020 with an IHU 3.2 */
+  int plain_protocol;                                  /* 1: version 1.x is said to the phone unless our turn card needs 4.3, as from 3.5.0 to 3.8.22: the phone then has no button for leaving Android Auto on its bar. settings.txt only */
+  int calls_quiet;                                     /* 1: no warning that the phone is not in the car's Bluetooth: "do not show again" was chosen, or the setting */
+  char language[16];                                   /* "pl": of the app's texts, see lang.c. "": by itself. settings.txt only */
+  int carlife;                                         /* 1: connect to a phone's CarLife+ / CarWith / Car+ (Wi-Fi) instead of Android Auto */
+  int carlife_nonce;                                   /* 0: "2.0;" + 32 hex digits (Car+, CarWith); 1: "2.0;yyyy-MM-dd-HH-mm-ss" (CarLife) */
 } settings;
 extern settings g_set;
 void settings_load(void);
@@ -87,30 +102,76 @@ void settings_save(void);
 extern volatile u32 settings_taken;                    /* how often settings came from a stick */
 int settings_text(const char *text, u32 n);            /* takes over what is in it; how many lines were understood */
 
+/* ---- lang.c ---- */
+void lang_load(void);                                  /* once, after the settings and before there are other threads */
+const char *lang_words(void);                          /* all of them, for the pages; asked for once */
+const char *tr(const char *english);                   /* in the user's language; the English itself where there is no translation */
+
 /* ---- usb.c ---- */
-void usb_start(void);
+void usb_start(void);                                  /* looks for the phone, and does no more until usb_go(): the page and all that a session needs are there */
+void usb_go(void);
 void usb_end(void);                                    /* the app leaves */
 void usb_retry(void);                                  /* the user wants another try */
+void usb_resumed(void);                                /* the unit has slept: look again if waiting for a phone */
 void usb_wake(void);                                   /* there is something to send */
 enum { PHONE_NONE, PHONE_OURS, PHONE_CARS, PHONE_COMING };
 int usb_phone(void);                                   /* the phone on the cable: none as an accessory, ours, the car's own Android Auto has it, or it is on its way from that one to us */
+int usb_again_take(void);                              /* 1 once: the user has asked for another try */
 
 /* ---- net.c: the same without a cable; firewall.c, permit.cpp: the leave for it ---- */
 int firewall_permit(int port);
+int firewall_rule(int incoming, int protocol, int port);
+void firewall_service(void);                           /* the service: its rules are beside the app's */
 int permit_ask(const char *host);
 int net_find(char *text, int cap);
 int net_open(void);
 int net_read(u8 *p, int cap, u32 ms);
 int net_write(const u8 *p, int len);
 void net_close(void);
+/* a phone that comes by itself: the service that starts with the car (service/wireless.c) has met it over Bluetooth, and it connects to us */
+int net_guest(void);                                   /* 1: one has connected, and is what net_read and the others speak to. Listens from the first call on */
+void net_force(void);                                  /* the service is to try now, see by_hand in service/wireless.c */
+enum { AIR_NONE, AIR_RUNS, AIR_STARTS, AIR_FAILED };
+int net_air(void);                                     /* that service: not in this package, runs, is being started, does not start */
+int net_waits(void);                                   /* 1: that service runs: a phone needs nothing but the car's Bluetooth */
+void net_hotspot(aa_config *c);                        /* a phone on the cable is given the car's hotspot to keep, if all of it is known */
+void net_calls(aa_config *c);                          /* the phone is told the car's address in Bluetooth, if calls.c or the service knows it: see aa_config */
+int net_met(void);                                     /* 1: a phone has been in the car's Bluetooth */
+void net_session(int with);                            /* the service is told: WITH_... of together.h */
+int net_comes(char *head, int head_cap, char *text, int cap);     /* 1: the service is at it, and this is what the screen says; 2: it is not, and this is why; 3: the same, as the answer to the button */
+
+/* ---- net.c / carlife_session.c: CarLife+ (Xiaomi CarWith, OPPO Car+, vivo Jovi InCar, Baidu CarLife+), Wi-Fi ---- */
+int  cl_net_find(u32 *ip, char *text, int cap);
+u32  cl_net_dial(u32 ip, int port, u32 ms, int *why);
+int  cl_net_recv(u32 s, void *p, int cap);
+int  cl_net_send(u32 s, const void *p, int len, u32 ms);
+void cl_net_close(u32 s);
+int  cl_net_wait(const u32 *s, int n, u32 *ready, int most, u32 ms);
+
+int  cl_run(void);                                    /* one attempt at a CarLife phone: find, connect, run until it ends */
+int  cl_active(void);                                 /* a CarLife session is up or being set up */
+int  cl_touch_in(int kind, int id, int x, int y);     /* x, y in 1/10000 of the picture area on the screen; 1: taken */
+int  cl_key_in(int code);                             /* AA_KEY_*; 1: taken */
+void cl_focus_in(int state, int by_itself);           /* session_audio_focus: AA_FOCUS_*, what the car answered */
+void cl_video_again_in(void);
+void cl_place(int x, int y, int w, int h);            /* where the page shows the picture */
+void cl_stop(void);                                   /* the app leaves */
+void ui_carlife(int stage, int connected, const char *head, const char *detail);
+void ui_carlife_video(int on);
+void ui_carlife_song(const char *title, const char *artist);
+void ui_carlife_playing(int on);
+void session_place(int x, int y, int w, int h, int part);
 
 /* ---- session.c: the protocol core and everything it is connected to ---- */
+void random_bytes(u8 *out, u32 n);
 void session_start(void);                              /* once */
 void session_identity(void);                           /* reads the certificate and key: at the start, and when a stick has brought them */
 int session_ready(void);                               /* 1: they are there and fit together */
 int session_crossed(void);                             /* 1: before the session was up, bytes came that were not meant for it, or some were missing */
 int session_silent(void);                              /* 1: over Wi-Fi it took the connection and never answered */
+int session_refused(void);                             /* 1: it answered the handshake with a status, as adapters do. Not an alert of TLS, which is about our certificate */
 int session_built_in(void);                            /* 1: the built-in certificate is in use, 0: your own from a stick */
+int  session_720(const char *why);                      /* an IHU 3.0 that was at 1080 lines: 720 from now on. 0: it was not */
 void session_smaller(void);                            /* the decoder cannot do it at this size: 480p from now on, and once more */
 int session_dpi_normal(void);                         /* what size 100 % is in dpi, with the picture that is set */
 void session_open(int wireless);                             /* a phone is at the other end */
@@ -126,7 +187,9 @@ void session_mic(const short *pcm, int samples);
 void session_driving(int restricted);
 void session_night(int night);
 void session_location(int lat_e7, int lon_e7);         /* where the car is, in degrees x 10^7 */
-int session_key(int code);                             /* down and up; 1: both went to the phone, 0: no phone to send them to */
+void session_key(int code);                            /* down and up */
+int session_calls_missing(void);                       /* 1: a phone is on the cable for a while, and the car's Bluetooth does not have it for calls */
+int session_talking(void);                             /* 1: the phone's assistant is in a conversation */
 int session_voice(void);                               /* see aa_voice */
 void session_touch_tick(void);                          /* now and then: fingers that went are told */
 void session_touch(int kind, int id, int x, int y);    /* kind 0 down, 1 up, 2 moved, 3: that was all of a move; x, y within the picture on the screen, in 1/10000 */
@@ -155,13 +218,13 @@ void session_screen(int ours);                         /* the picture can be see
 void session_part(int part);                           /* how much of its height, from the top, in 1/10000: the small view is wide, and the phone is asked to fit into it */
 
 enum { ID_GOOD = 1, ID_UNUSABLE, ID_MISSING };         /* 0: not looked yet */
-typedef struct { int stage, video_bad, connected, projecting, stock_app, identity, sign, guiding, playing, exit, exit_angle;      /* exit: of the roundabout, 0: none. exit_angle: the angle its exit is drawn at, 1..360, the phone's; 0: it gave none, and then no exit is named or drawn */
-                 char head[80], detail[260], turn[170], distance[60], title[170], artist[170], album[170], phone[120], lanes[64]; } ui_state;
+typedef struct { int stage, video_bad, connected, projecting, stock_app, identity, sign, guiding, playing, exit, exit_angle, at, lasts;      /* at, lasts: of the song, in s; 0: not said. exit: of the roundabout, 0: none. exit_angle: the angle its exit is drawn at, 1..360, the phone's; 0: it gave none, and then no exit is named or drawn */
+                 char head[80], detail[400], turn[170], distance[60], title[170], artist[170], album[170], phone[120], lanes[64]; } ui_state;
 void session_ui(ui_state *u);
 void ui_far(char *to, int cap, const ui_state *u);     /* how far, and the exit of a roundabout: "350 m, exit 2" */
 void session_plain_sound(const char *why);             /* the AAC cannot be used: plain samples from now on, and the phone is asked once more */
 int session_turn_ours(void);                            /* 1: the phone leaves the next turn out of its map on the driver display, and we show it */
-int session_map_low(void); int session_song_fits(void);                             /* 1: the phone keeps to the upper part of the live map, as a song may be below it */
+int session_map_low(void); int session_song_fits(void);                             /* -1: there is no room for a song; 1: the phone keeps to the upper part of the live map, as a song may be below it */
 int session_map_light(void);                           /* 1: the live map is to be light now, 0: dark */
 void ui_video_bad(int bad);                            /* 1: the decoder does not work, 2: it is left alone, see video_check */
 void ui_link(int connected, const char *head, const char *detail);     /* what the cable is doing, while there is no session */
@@ -193,7 +256,8 @@ int picture_whole(const u8 *p, u32 n);                 /* cluster.c. 1: its firs
 /* ---- screen.c ---- */
 int screen_start(void);
 void screen_place(int x, int y, int w, int h, int part);     /* part: as session_part */
-void screen_holes(int x1, int y1, int x2, int y2, int r);   /* two round holes in it, through which the buttons of the page are seen; r 0: none */
+void screen_holes(int x1, int y1, int x2, int y2, int r, int third);      /* two round holes in it, or three in a row, through which the buttons of the page are seen; r 0: none */
+int video_dark(int to, int *band);                     /* how much of the newest picture, down to this line, is black, in percent; -1: there is none. band: how high the highest black strip across it is, in percent */
 int video_brightest(int from, int to);                 /* in these lines of the newest picture, 0 to 255; -1: there is none */
 void screen_draw(void);
 extern volatile unsigned screen_drawn;
@@ -202,17 +266,28 @@ extern volatile unsigned screen_drawn;
 void sound_start(void);
 void sound_data(int stream, const u8 *p, u32 n);
 void sound_aac(const u8 *p, u32 n);                    /* the music as AAC */
-void sound_way(int wireless);                          /* how much is kept in hand: through the air it comes in gusts */
+void sound_way(int wireless);                          /* a new session. How much is kept in hand: through the air it comes in gusts */
 void sound_stream(int stream, int on);
 void sound_focus(int wish);                            /* the phone's: AA_EV_AUDIO_FOCUS */
 void sound_quiet(void);                                /* the session is over */
 extern volatile int sound_ours;
+int sound_mic_claim(void);                             /* with mic_claim: the car is asked for its microphone. 1: it is ours */
+int sound_mic_ours(void);
+int sound_losses(void);                                /* counts how often the car has taken its sound from us */
+void sound_mic_give(const char *why);
 void sound_mic(int on);                                /* the phone listens, or no longer */
+void sound_runs(void);                                 /* the session is up */
+void sound_playing(int on);                            /* the phone says that its music plays, or stands still */
+int sound_claimed(void);                               /* the phone plays by right, or somebody has just asked for it */
+void sound_forget(void);                               /* what the user did before does not count any more */
+void sound_user(void);                                 /* the user has just done something in the car that may start music: see keep_radio */
 void mic_start(void);
 void mic_open(int on);
 
 /* ---- car.c ---- */
 void car_start(void);
+int  car_known(void);                                  /* 1: day or night and the kind of the driver display have been asked for: a session can begin */
+int  car_driving(void);                                /* 1: the car has said that it drives, and that the driver's use of the screen is restricted */
 void car_processes(int all);                           /* writes to the log what runs, and looks for the car's own Android Auto */
 extern volatile int car_stock_app;
 u32 car_process_id(const char *name);                  /* 0: it does not run, or more than once */
@@ -222,7 +297,7 @@ void *qvi(const char *name);                           /* a function of QtVictor
 void dim_start(void);
 void dim_turn_picture(const u8 *p, u32 n);             /* the navigation app's own picture of the next turn, a file; n 0: none */
 void dim_cover(const u8 *p, u32 n);                    /* the song's picture, a file; n 0: none */
-u32  dim_art(u32 *to, u32 have);                       /* the song's cover for the live map, SONG_ART x SONG_ART points (strip.h): its number, 0 without one. Copied only if it is not the one there */
+u32  dim_art(u32 *to, u32 have);                       /* the song's cover for the live map, SONG_ART x SONG_ART points (strip.h): its number, 0 without one. Copied only if it is not the one there, and `to` is not 0 */
 void dim_cover_file(char *to, u32 cap);                /* where it is now, "": there is none */
 void dim_again(void);                                  /* tell the car once more */
 
@@ -240,6 +315,8 @@ void map_end(void);                                    /* the app closes */
 typedef struct { const u8 *y, *u, *v; int y_row, uv_row, w, h; } cluster_picture;     /* 4:2:0 in three planes, limited range */
 void row_to_bgra(u32 *to, const u8 *y, const u8 *u, const u8 *v, int n);     /* convert.c */
 u64 row_differs(const u32 *a, const u32 *b, int n);
+u64 row_moved(const u32 *a, const u32 *b, int n, u32 *any);
+u32 row_put(u8 *to, u32 *was, const u32 *line, int n, u32 *any, int all);
 void plane_check(void);                                /* at the start, as video_check */
 void plane_dare(void);
 int plane_held(void);                                  /* 1: left alone, as the last run ended while it was starting */
@@ -249,8 +326,14 @@ void plane_stop(void);                                 /* the app closes: nothin
 int plane_stopped(void);
 int plane_busy(void);                                  /* 1: it has not been given back yet */
 int plane_draw(const cluster_picture *p, int turn);   /* turn: with strip.c's card over it. 0: it does not work */
+int plane_due(void);                                   /* ms until the picture that is painted already is to be shown; -1: there is none */
+int plane_flush(void);                                 /* waits for that and shows it. 0: it does not work, as plane_draw */
 void plane_close(void);
 void plane_forget(void);
+enum { WAY_PLAIN, WAY_ONE, WAY_SMOOTH };                /* how the live map is painted. WAY_PLAIN: not on an IHU 3.0, or map_smooth = 0. WAY_SMOOTH: an IHU 3.0. WAY_ONE: one too, without the memory or the thread for that */
+void plane_way(int way);                               /* for the next time it opens; cluster.c's */
+u32 plane_wrote(void);                                 /* how much of the picture was written since the last question, in percent */
+u32 worked_ms(void);                                   /* how long this thread has had a processor */
 /* ---- guide.c: the car's own source for spoken directions, with a volume of its own ---- */
 void guide_check(void);                                /* at the start: a run that ended while it was starting is not followed by another try */
 void guide_dare(void);                                 /* the setting is chosen anew */
@@ -258,18 +341,40 @@ int guide_held(void);
 void guide_start(void);                                /* if the setting asks for it; once */
 void guide_end(void);
 int guide_ready(void);                                 /* 1: it can be asked for */
+int guide_begins(void);                                /* 1: it is starting, and may get the program's end in the car's library */
+int guide_later(void);                                 /* 1: chosen, but calls.c has that end: with the next start of the app */
 int guide_ask(void);                                   /* 1: asked; guide_reply says 1 when it is ours, 2 when refused */
 int guide_reply(void);
 void guide_refused(void);                              /* not asked again for half a minute */
+void guide_silent(void);                              /* it took the samples and played none: not asked again until the setting is chosen anew */
 void guide_give_back(void);
 
 /* ---- hud.c: the head-up display ---- */
+/* ---- calls.c ---- */
+void calls_start(void);                                /* the car is asked for its address in Bluetooth; after guide_start */
+void calls_end(void);
+const char *calls_car(void);                           /* that address, 0: not known */
+void calls_again(void);                                /* look now whether a phone is connected to the car for calls */
+int calls_linked(const char *phone);                   /* 1: this phone ("": any) is in the car's Bluetooth for calls, 0: it is not, -1: not known */
+int calls_met(void);                                   /* 1: a phone has been in the car's Bluetooth since the app began */
+void calls_look(void);                                 /* a session would like to know that: it is looked at more often */
+int calls_line(void);                                  /* 1: the program's end in the car's library is its own */
+void calls_hear(const u8 *message, u32 n);             /* handed on by guide.c, if that has it */
+
 void hud_check(void);                                  /* at the start, as guide_check */
 void hud_dare(void);
 void hud_start(void);                                  /* if the setting asks for it; once */
 void hud_end(void);
-void plane_fade(void);                                  /* a day<->night change: dip the live map through black, so it does not flash the driver */
 
+/* ---- radio.c: the car's source of sound, with keep_radio ---- */
+void radio_start(void);
+void radio_dare(void);
+void radio_opened(int on);                             /* the app is on the screen, or not */
+int radio_unasked(void);                               /* 1: the sound came to us because the unit opened the app, and is being given back */
+int radio_went_on(void);                               /* 1: the car started with this app as its source, as it was shut off, and no other was chosen since */
+int radio_state(void);                                 /* whose sound plays: 0 not known or not to be changed, 1 the phone's, 2 the car's */
+void radio_pick(int car);                              /* the button for it: 1 the car's, as it played last; 0 this app's */
+int radio_take(void);                                  /* 1: the car is asked to make this app its source */
 /* ---- wheel.c: the voice button on the steering wheel ---- */
 void wheel_start(void);
 #ifdef __cplusplus

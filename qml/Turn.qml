@@ -12,7 +12,7 @@ Item {
     }
     Column {
         anchors { left: shield.visible ? shield.right : parent.left; leftMargin: shield.visible ? 24 : 0; right: parent.right; verticalCenter: parent.verticalCenter }
-        Text { width: parent.width; visible: text !== ""; elide: Text.ElideRight; text: plane.distance; textFormat: Text.PlainText; color: plane.ink; font.pixelSize: me.large }
+        Text { width: parent.width; visible: text !== ""; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 26; elide: Text.ElideRight; text: plane.distance; textFormat: Text.PlainText; color: plane.ink; font.pixelSize: me.large }
         Text { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; text: plane.turn; textFormat: Text.PlainText; color: plane.soft; font.pixelSize: 28 }
     }
 }

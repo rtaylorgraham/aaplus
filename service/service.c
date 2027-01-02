@@ -15,30 +15,32 @@
  * By itself only on an IHU 3.0, where it was made for: from_car_start = 1 turns it on elsewhere, 2 off everywhere, and take_over = 0 as well.
  * Nothing of the car is changed, and nothing is ended: with the app uninstalled, or the setting off, the car's own Android Auto is as before.
  *
+ * Built with WIRELESS it is AAProdigyWireless.exe, which has phones without a cable as well: wireless.c.
+ *
  * QtArbiter starts a service with the package's ID and expects a Qt application that runs until it is asked to leave. */
-#include <ihu/ihu.h>
-#include "util.h"
-#include "../ihu/thread.h"
+#include "service.h"
 
 enum { CONNECTED = 0x80002024u, RESET = 0x00222008u, ROUND = 250 };
-static wchar_t data[300];
+wchar_t g_place[300];
+#define data g_place
 static HANDLE aoa = INVALID_HANDLE_VALUE, events[3], held, ours, burnt;    /* burnt: set when an earlier reset has gone wrong */
 static int take_over = 1, from_car_start;
 
 static struct { int cs[8]; } log_lk;
 static volatile int stopping, keeper_done;
 
-/* ---- the log: data\logs\view-service.log, which the app copies to a stick with its own; a few lines per drive; begun anew when it has grown ---- */
-static void say(const char *f, ...)
+/* ---- the log: data\logs\view-service.log, which the app copies to a stick with its own; a few lines per drive; begun anew when it has grown.
+ * The wireless one also writes service.log in the folder all apps share (applog.h): from its own folder no other program can fetch it ---- */
+#ifdef WIRELESS
+#include "../ihu/applog.h"
+#endif
+static void say_v(const char *f, va_list ap)
 {
   char line[300];
   wchar_t w[340];
   DWORD put;
-  va_list ap;
   int n = fmt(line, 16, "%9u  ", GetTickCount());
-  va_start(ap, f);
   n += fmt_v(line + n, (int)sizeof line - n - 2, f, ap);
-  va_end(ap);
   if (n < 0) n = 0;
   if (n > (int)sizeof line - 2) n = (int)sizeof line - 2;
   line[n++] = '\r'; line[n++] = '\n';
@@ -54,11 +56,34 @@ static void say(const char *f, ...)
       CloseHandle(h);
     }
   }
+#ifdef WIRELESS
+  applog_write(line, (unsigned)n);
+#endif
   LeaveCriticalSection(&log_lk);
 }
+void say(const char *f, ...) { va_list ap; va_start(ap, f); say_v(f, ap); va_end(ap); }
 
-/* ---- the two settings that count here, read anew before every phone ---- */
-static int setting(const char *t, DWORD n, const char *name, int otherwise)
+#ifdef WIRELESS                                        /* what src/firewall.c has from the app's src/log.c */
+void log_line(int level, const char *f, ...) { va_list ap; (void)level; va_start(ap, f); say_v(f, ap); va_end(ap); }
+static const wchar_t *wide(const char *t, wchar_t *w, int cap) { int i = 0; for (; t[i] && i < cap - 1; i++) w[i] = (wchar_t)t[i]; w[i] = 0; return w; }
+HANDLE dll_load(const char *name)
+{
+  wchar_t w[80];
+  HANDLE h = LoadLibraryW(wide(name, w, 80));
+  if (!h) say("[dll] %s cannot be loaded, error %u", name, GetLastError());
+  return h;
+}
+void *dll_function(HANDLE dll, const char *name)
+{
+  wchar_t w[220];
+  void *p = dll ? GetProcAddressW(dll, wide(name, w, 220)) : 0;
+  if (dll && !p) say("[dll] there is no %s", name);
+  return p;
+}
+#endif
+
+/* ---- the settings that count here, read anew before every phone ---- */
+int setting(const char *t, DWORD n, const char *name, int otherwise)
 {
   for (DWORD i = 0; i < n; ) {
     DWORD k = 0;
@@ -96,7 +121,7 @@ static int unit_30(void)                               /* as src/video.c tells t
 static int wanted(void) { return take_over && from_car_start != 2 && (from_car_start == 1 || unit_30()); }
 
 static int connected(void) { DWORD v = 0, got = 0; return aoa != INVALID_HANDLE_VALUE && DeviceIoControl(aoa, CONNECTED, 0, 0, &v, 4, &got, 0) && v == 1; }
-static int view_runs(void)
+int view_runs(void)
 {
   SetLastError(0);
   HANDLE h = CreateEventW(0, 1, 0, L"AAProdigy_view");
@@ -124,17 +149,20 @@ static void sleep_stop(u32 ms)
     left -= step;
   }
 }
+void keep_file(const wchar_t *w, const void *p, DWORD n)
+{
+  DWORD put;
+  HANDLE h = CreateFileW(w, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL | 0x80000000u, 0);     /* FILE_FLAG_WRITE_THROUGH */
+  if (h == INVALID_HANDLE_VALUE) return;
+  WriteFile(h, p, n, &put, 0);
+  FlushFileBuffers(h);
+  CloseHandle(h);
+}
 static void mark(int on)
 {
   wchar_t w[320];
-  DWORD put;
   wsprintfW(w, L"%sservice.try", data);
-  if (!on) { DeleteFileW(w); return; }
-  HANDLE h = CreateFileW(w, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL | 0x80000000u, 0);     /* FILE_FLAG_WRITE_THROUGH */
-  if (h == INVALID_HANDLE_VALUE) return;
-  WriteFile(h, "1", 1, &put, 0);
-  FlushFileBuffers(h);
-  CloseHandle(h);
+  if (on) keep_file(w, "1", 1); else DeleteFileW(w);
 }
 static void take_from_car(void)
 {
@@ -231,12 +259,38 @@ int ihu_main(void)
   wsprintfW(data, L"%sdata\\", me);
   SetLastError(0);
   HANDLE one = CreateMutexW(0, 0, L"AAProdigy_service");
-  if (one && GetLastError() == 183) return 0;          /* it runs already */
+  int two = one && GetLastError() == 183;
+#ifdef WIRELESS
+  /* The unit gives five arguments. Without any it is the app that has started this, as the unit did not (src/net.c): the unit can end only what it
+   * has started, and would find the files in use at an update. So it leaves with the app, and as soon as the unit starts one of its own. */
+  int by_unit = argc >= 4;
+  HANDLE yield = CreateEventW(0, 1, 0, L"AAProdigy_yield");
+  if (two && by_unit && yield) {
+    SetEvent(yield);
+    for (int i = 0; two && i < 80; i++) {
+      CloseHandle(one); Sleep(100); SetLastError(0);
+      one = CreateMutexW(0, 0, L"AAProdigy_service"); two = one && GetLastError() == 183;
+    }
+  }
+  if (!two && yield) ResetEvent(yield);
+#endif
+  if (two) return 0;                                   /* it runs already */
   ours = CreateEventW(0, 1, 0, L"AAProdigy_ours"); burnt = CreateEventW(0, 1, 0, L"AAProdigy_burnt");
   if (went_wrong() && burnt) SetEvent(burnt);          /* before the app can start: it does not try either then */
   InitializeCriticalSection(&log_lk);
+#ifdef WIRELESS
+  wireless_first();
+  applog_start(L"\\HDD3", L"AAProdigy", L"service");
+#endif
   say("the service of Android Auto+ " APP_VERSION " has started, %d arguments", argc - 1);
+#ifdef WIRELESS
+  if (!by_unit) say("the app has started it, as the unit had not: it ends with the app");
+  else
+#endif
   if (!qt_load()) { say("Qt5Core.dll does not have what a service needs: nothing is done"); return 1; }
+#ifdef WIRELESS
+  if (by_unit)
+#endif
   qt.app(app, &argc, argv, 0x050100);
   DWORD id = 0;
   HANDLE th = ihu_thread(0x10000, keeper, 0, 0x10000 /* STACK_SIZE_PARAM_IS_A_RESERVATION */, &id);
@@ -245,7 +299,23 @@ int ihu_main(void)
     int (*urgent)(HANDLE, int) = core ? GetProcAddressW(core, L"CeSetThreadPriority") : 0;
     if (urgent) urgent(th, 100);                       /* as the app's listener: before the car's own */
   }
+#ifdef WIRELESS
+  wireless_begin();
+#endif
+#ifdef WIRELESS
+  int r = 0;
+  if (by_unit) r = qt.exec();
+  else for (int gone = 0; gone < 2; ) {
+    Sleep(ROUND);
+    if (yield && !WaitForSingleObject(yield, 0)) { say("the unit has started one of its own: left to that one"); break; }
+    gone = view_runs() ? 0 : gone + 1;
+  }
+#else
   int r = qt.exec();
+#endif
+#ifdef WIRELESS
+  wireless_end();
+#endif
   __atomic_store_n(&stopping, 1, __ATOMIC_SEQ_CST);
   if (th) {
     int i = 0;
@@ -255,5 +325,11 @@ int ihu_main(void)
   }
   if (__atomic_load_n(&reset_at, __ATOMIC_ACQUIRE)) mark(0);     /* in good order */
   say("asked to leave: %d", r);
+#ifdef WIRELESS
+  /* Bluetooth's library keeps threads of its own, and with those the program stayed after its end, seen in a car: the unit, which starts its services
+   * anew when the car wakes, then had one too many, and the new one left again because of the name above */
+  if (one) CloseHandle(one);                           /* the name is free even if something of this program stays all the same */
+  TerminateProcess((HANDLE)66, 0);                     /* 66: Windows CE's handle for the process itself */
+#endif
   return r;
 }

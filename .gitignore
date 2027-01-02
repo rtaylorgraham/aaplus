@@ -4,3 +4,7 @@ __pycache__/
 *.log
 headunit.crt
 headunit.key
+.workbuddy/
+.workbuddy-ai/
+carlife-out/
+car.local

@@ -1,11 +1,11 @@
 /* mic.c - the car's microphone, 16 kHz mono, for as long as the phone wants it. A phone does not work with a unit that has none (Android
  * Auto 18.2 hangs up: "No audio/mic"), so one is always offered: switched off, or while it does not work, the phone gets silence.
  *
- * It is opened and closed, and the car is not asked for it: the car's own Android Auto does the same. Asked for
- * (RequestAudioInputEntertainment), it is "information source 12", and while an app has that one the car's HMI manager refuses a telephone
- * call its sound: nobody hears anybody. And what the car has given it takes back, for its own voice control say, in the middle of a
- * question. Nor is the noise canceler asked for (RequestStartNoiseCanceler): it sets the mode of the one microphone that calls have too,
- * and nothing sets it back. */
+ * With mic_claim the car is asked for it, and for its noise canceler, as the unit's Qt does it for an app. That has a price: it is "information
+ * source 12" then, and while an app has that one the car's HMI manager refuses a telephone call its sound: nobody hears anybody. So it is
+ * given back as soon as the assistant's conversation is over or the car takes its sound from us, and after 12 seconds in any case; the microphone itself stays open for as long as the
+ * phone listens. What the car takes back or refuses is only opened, as without the setting, and as the car's own Android Auto does it. The noise
+ * canceler sets the mode of the one microphone that calls have too, and nothing is known that sets it back. */
 #include "unit.h"
 typedef struct { WORD tag, channels; DWORD rate, bytes_per_second; WORD block, bits, extra; } wave_format;
 typedef struct wave_header { char *data; DWORD length, recorded, user, flags, loops; struct wave_header *next; DWORD reserved; } wave_header;
@@ -20,6 +20,21 @@ static HANDLE wake;
 static int (*w_open)(HANDLE *, UINT, const wave_format *, DWORD, DWORD, DWORD);
 static int (*w_prepare)(HANDLE, wave_header *, UINT), (*w_unprepare)(HANDLE, wave_header *, UINT), (*w_add)(HANDLE, wave_header *, UINT);
 static int (*w_start)(HANDLE), (*w_reset)(HANDLE), (*w_close)(HANDLE);
+
+static u32 claimed;                                    /* since when it is ours, 0: it is not */
+static int talked, lost_before;
+static void claim(void) { talked = 0; lost_before = sound_losses(); claimed = sound_mic_claim() ? GetTickCount() | 1 : 0; }
+static void unclaim(const char *why) { claimed = 0; sound_mic_give(why); }
+static void watch_claim(void)
+{
+  if (!claimed) return;
+  int talks = session_talking();
+  if (talks) talked = 1;
+  if (!sound_mic_ours()) unclaim("as it has taken it");
+  else if (sound_losses() != lost_before) unclaim("as the car has taken its sound: it may be a call");
+  else if (talked && !talks) unclaim("as the assistant has finished");
+  else if ((int)(GetTickCount() - claimed) > 12000) unclaim("after 12 s, so that a call has its sound");
+}
 
 static void silence(u32 ms)                            /* 0: as long as the phone listens */
 {
@@ -49,6 +64,7 @@ static int listen(void)
   e = w_start(in);
   LOGD("[mic] waveInStart: %d", e);
   for (int i = 0; wanted && g_set.mic; ) {
+    watch_claim();
     if (!(*(volatile DWORD *)&header[i].flags & DONE)) {
       if (GetTickCount() - last > 1000) { LOGE("[mic] nothing has come from it for a second"); good = 0; break; }
       Sleep(5);
@@ -84,7 +100,9 @@ static DWORD mic_thread(void *unused)
     if (!wanted) continue;
     if (!can || !g_set.mic) { LOG("[mic] the phone gets silence: %s", can ? "it is switched off" : "the unit has none that we know"); silence(0); continue; }
     sound_mic(1);
+    claim();
     while (wanted && g_set.mic && !listen()) { LOG("[mic] opened again in half a second, silence for the phone until then"); silence(500); }
+    unclaim("as the phone has heard enough");
     sound_mic(0);
   }
   return 0;

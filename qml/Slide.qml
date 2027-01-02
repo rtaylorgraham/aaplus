@@ -16,8 +16,8 @@ Card {
     Column {
         anchors { left: parent.left; leftMargin: 24; verticalCenter: parent.verticalCenter }
         spacing: 2
-        Text { text: me.name; color: plane.ink; font.pixelSize: 27 }
-        Text { objectName: me.objectName + "Hint"; text: me.hint; color: plane.soft; font.pixelSize: 21 }
+        Text { text: plane.tr(me.name); color: plane.ink; font.pixelSize: 27 }
+        Text { objectName: me.objectName + "Hint"; text: plane.tr(me.hint); color: plane.soft; font.pixelSize: 21 }
     }
     Item {
         id: track

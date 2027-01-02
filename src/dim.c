@@ -179,7 +179,7 @@ u32 dim_art(u32 *to, u32 have)
 {
   lock_in(&lk);
   u32 now = art_number;
-  if (now && now != have) memcpy(to, art, sizeof art);
+  if (to && now && now != have) memcpy(to, art, sizeof art);
   lock_out(&lk);
   return now;
 }
@@ -311,9 +311,9 @@ static int wanted(view *v, const ui_state *u)          /* 1: the turn, 2: the so
   int map = g_set.map && map_file[0];
   if (g_set.display == 2 && u->guiding) {
     int sign = u->sign > 0 && u->sign < AA_SIGNS ? u->sign : 0;      /* 0: the phone does not say which, and a wrong arrow is worse than none */
-    const char *word = words[sign];
-    char exit[20] = "";
-    if (u->exit > 0) fmt(exit, sizeof exit, ", exit %d", u->exit);
+    const char *word = tr(words[sign]);
+    char exit[60] = "";
+    if (u->exit > 0) { memcpy(exit, ", ", 2); fmt(exit + 2, sizeof exit - 2, tr("exit %d"), u->exit); }
     fmt(v->line[0], sizeof v->line[0], "%s%s%s%s", word, word[0] ? exit : "", word[0] && u->distance[0] ? ", " : "", u->distance);
     v->far = u->distance[0] != 0;
     fmt(v->line[1], sizeof v->line[1], "%s", u->turn);

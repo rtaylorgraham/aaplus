@@ -13,7 +13,7 @@ Item {
     onNowChanged: look()
     onValuesChanged: look()
     height: 80
-    Text { x: 24; height: parent.height; verticalAlignment: Text.AlignVCenter; text: me.name; color: plane.ink; font.pixelSize: 27 }
+    Text { x: 24; height: parent.height; verticalAlignment: Text.AlignVCenter; text: plane.tr(me.name); color: plane.ink; font.pixelSize: 27 }
     Rectangle {
         id: frame
         property real part: (width - 8) / Math.max(1, me.values.length)
@@ -25,7 +25,7 @@ Item {
             Item {
                 x: 4 + index * frame.part; y: 4; width: frame.part; height: 56
                 Rectangle { anchors.fill: parent; radius: 28; color: plane.overTonal; opacity: area.pressed ? 0.12 : 0 }
-                Text { anchors.centerIn: parent; text: me.texts[index]; color: index === me.at ? plane.overChosen : plane.soft; font.pixelSize: 24 }
+                Text { anchors.centerIn: parent; text: plane.tr(me.texts[index] || ""); color: index === me.at ? plane.overChosen : plane.soft; font.pixelSize: 24 }
                 MouseArea { id: area; anchors.fill: parent; anchors.topMargin: -12; anchors.bottomMargin: -12; onClicked: me.picked(me.values[index]) }
             }
         }

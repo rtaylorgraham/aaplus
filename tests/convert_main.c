@@ -21,6 +21,6 @@ static void picture(int left, int width)               /* the part of 800x480 fr
 }
 int ihu_main(void)
 {
-  static const void *const table[] = { (void *)row_to_bgra, (void *)picture, planes, seen, (void *)row_differs, 0 };
+  static const void *const table[] = { (void *)row_to_bgra, (void *)picture, planes, seen, (void *)row_differs, (void *)row_moved, (void *)row_put };
   return (int)table;
 }

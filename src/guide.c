@@ -36,6 +36,7 @@ static HANDLE rx, dispatch, made;
 static volatile int state, reply, hold;                /* state 0: not begun, 1: starting, 2: ready, 3: it does not work, 4: closed. reply 1: permitted, 2: denied */
 static int held;                                       /* the source is asked for or ours */
 static u32 refused_at;
+static volatile int silent;                            /* it was given to us and played nothing: not asked for until the setting is chosen anew */
 
 static void marker(wchar_t *w) { wsprintfW(w, L"%sguide.try", g_data); }
 static void mark(int on)
@@ -55,7 +56,7 @@ void guide_check(void)                                 /* at the start, as plane
   hold = 1;
   LOGE("[guide] the last run ended while the car's source for directions was starting: it is left alone until the setting is chosen anew");
 }
-void guide_dare(void) { if (hold) { mark(0); hold = 0; } }
+void guide_dare(void) { silent = 0; if (hold) { mark(0); hold = 0; } }
 int guide_held(void) { return hold; }
 
 /* the car's answer, on the library's thread: an event with the state at +28 (0: permitted) and the kind of source at +36 */
@@ -78,6 +79,10 @@ static DWORD events(void *unused)                      /* the event handler is m
   if (state != 4) __atomic_store_n(&state, 3, __ATOMIC_RELEASE);
   return 0;
 }
+/* what comes to this program from the car's others, all of it, before the library makes an event of it: calls.c looks for its answer */
+static u32 iface_calls[64];
+static void (*parse)(void *, u32, const u8 *, u32);
+static void on_message(void *self, u32 id, const u8 *b, u32 n) { if (b && n <= 8192) calls_hear(b, n); parse(self, id, b, n); }
 static DWORD receive(void *unused) { (void)unused; loop(iface); if (state != 4) __atomic_store_n(&state, 3, __ATOMIC_RELEASE); return 0; }
 
 static int begin(void)
@@ -119,6 +124,10 @@ static int begin(void)
   int r = connect(nav), is = connected(nav);
   LOG("[guide] connected to the car's programs: %d, %d", r, is);
   if (is != 1) return 0;
+  memcpy(iface_calls, (void *)(size_t)iface[0], sizeof iface_calls);
+  parse = (void (*)(void *, u32, const u8 *, u32))(size_t)iface_calls[15];     /* its ParseMsg */
+  iface_calls[15] = (u32)(size_t)on_message;
+  if (parse) iface[0] = (u32)(size_t)iface_calls;
   if (!(rx = thread_start("guide answers", receive, 0, 65536, 251))) return 0;
   receiver_ctor(receiver);
   memcpy(receiver_calls, (void *)(size_t)receiver[0], sizeof receiver_calls);
@@ -138,15 +147,19 @@ static DWORD starting(void *unused)
   return 0;
 }
 
+static int late;                                       /* calls.c has the program's end in the car's library; at a start this goes first */
 void guide_start(void)                                 /* once, and only if the setting asks for it */
 {
   int none = 0;
   if (!g_set.guidance_source || hold || old_unit()) return;
+  if (calls_line()) { if (!late) LOG("[guide] chosen while the app runs: the car's own source for directions begins with its next start"); late = 1; return; }
   if (!__atomic_compare_exchange_n(&state, &none, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
   if (!thread_start("guide start", starting, 0, 65536, 251)) __atomic_store_n(&state, 3, __ATOMIC_RELEASE);
 }
 
-int guide_ready(void) { return g_set.guidance_source && __atomic_load_n(&state, __ATOMIC_ACQUIRE) == 2 && owner() == (void *)iface && connected(nav) == 1; }
+int guide_begins(void) { return __atomic_load_n(&state, __ATOMIC_ACQUIRE) == 1; }
+int guide_later(void) { return g_set.guidance_source && late; }
+int guide_ready(void) { return g_set.guidance_source && !silent && __atomic_load_n(&state, __ATOMIC_ACQUIRE) == 2 && owner() == (void *)iface && connected(nav) == 1; }
 
 /* 1: asked, the answer comes to guide_reply. After a refusal (a call has the sound, say) it is not asked again for half a minute: asking,
  * being refused and giving back several times a second left a car without the sound of a call, as that other program found */
@@ -163,6 +176,7 @@ int guide_ask(void)
 }
 int guide_reply(void) { return __atomic_load_n(&reply, __ATOMIC_ACQUIRE); }
 void guide_refused(void) { refused_at = GetTickCount() | 1; }
+void guide_silent(void) { silent = 1; }
 void guide_give_back(void)
 {
   if (!held) return;

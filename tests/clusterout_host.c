@@ -194,14 +194,16 @@ int main(int argc, char **argv)
   if (knob("dare", 0)) clusterout_dare();
   printf("held %d\n", clusterout_held());
   if (*road() || *knob_text("lanes") || knob("sign", 0)) {
+    if (knob("before", 0)) { strip_set(knob("sign", 0), test_picture(), knob("before", 0), "900 m", road(), "", 20); strip_set(knob("sign", 0), test_picture(), knob("angle", 0), "800 m", road(), "", 20); }      /* another exit, and another distance */
     printf("strip %d\n", strip_set(knob("sign", 0), test_picture(), knob("angle", 0), knob_text("distance"), road(), knob_text("lanes"), knob("clear", 20)));
     for (int i = 0; i < 4; i++) words_beat();          /* the page's thread: here no Qt is, so it says that it cannot, and the line is question marks */
     strip_set(knob("sign", 0), test_picture(), knob("angle", 0), knob_text("distance"), road(), knob_text("lanes"), knob("clear", 20));
   }
   if (*knob_text("title") || *knob_text("artist")) {
     static u32 art[SONG_ART * SONG_ART];
-    for (int i = 0; i < SONG_ART * SONG_ART; i++) art[i] = 0xC04000 + (i & 127);
+    for (int i = 0; i < SONG_ART * SONG_ART; i++) art[i] = knob("cover", 0) == 2 ? 0xFFFFFF : knob("cover", 0) == 3 ? (i % SONG_ART < 50 ? 0x2060F0 : 0xF0A020) : 0xC04000 + (i & 127);      /* 2: white, 3: blue at the left and orange at the right */
     if (knob("light", 0)) { strip_light(1); strip_song(knob_text("title"), knob_text("artist"), knob("art", 0) ? art : 0, knob("art", 0)); strip_light(knob("light", 0) == 1); }      /* 2: light, and then dark */
+    if (knob("alone", 0)) { strip_alone(1); strip_ground(knob("cover", 0)); if (knob("light", 0)) strip_light(1); strip_song(knob_text("title"), knob_text("artist"), knob("art", 0) ? art : 0, knob("art", 0)); strip_time(knob("at", 0), knob("lasts", 0)); }
     printf("song %d\n", strip_song(knob_text("title"), knob_text("artist"), knob("art", 0) ? art : 0, knob("art", 0)));
   }
   int rounds = knob("rounds", 1), pictures_n = knob("pictures", 3), result = 0;

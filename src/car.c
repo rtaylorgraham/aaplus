@@ -20,6 +20,8 @@ void *qvi(const char *name)
  * until the car says otherwise, which it does within moments of moving off. ---- */
 static void hu_other(void *self, int a, int b) { (void)self; static int told; if (told++ < 30) LOGD("[car] another message: %x %x", a, b); }
 static void hu_gone(void *self) { (void)self; }
+static volatile int driving;
+int car_driving(void) { return driving; }
 static void hu_speed(void *self, int level, int r)
 {
   static int before = -1;
@@ -27,6 +29,7 @@ static void hu_speed(void *self, int level, int r)
   r = (r & 0xFF) != 0;
   if (before != level * 2 + r) LOG("[car] speed level %d, the driver is %s", level, r ? "restricted" : "free to use everything");
   before = level * 2 + r;
+  driving = r;
   session_driving(r);
 }
 static void *const hu_calls[20] = { (void *)hu_gone, (void *)hu_other, (void *)hu_speed, (void *)hu_other, (void *)hu_other, (void *)hu_other, (void *)hu_other, (void *)hu_other, (void *)hu_other, (void *)hu_other,
@@ -43,6 +46,15 @@ static int alike(const wchar_t *a, const char *b)
 {
   for (; *a && *b; a++, b++) if ((*a | 32) != (*b | 32)) return 0;
   return !*a && !*b;
+}
+
+static void tools(void)                                /* of toolhelp.dll; whoever comes first, and twice does no harm */
+{
+  HANDLE th = dll_load("toolhelp.dll");
+  snapshot_close = dll_function(th, "CloseToolhelp32Snapshot");
+  first = dll_function(th, "Process32First"); next = dll_function(th, "Process32Next");
+  mod_first = dll_function(th, "Module32First"); mod_next = dll_function(th, "Module32Next");
+  __atomic_store_n(&snapshot, dll_function(th, "CreateToolhelp32Snapshot"), __ATOMIC_RELEASE);
 }
 
 void car_processes(int all)
@@ -68,6 +80,7 @@ u32 car_process_id(const char *name)
 {
   process_entry p;
   u32 id = 0, many = 0;
+  if (!__atomic_load_n(&snapshot, __ATOMIC_ACQUIRE)) tools();
   HANDLE (*snap)(DWORD, DWORD) = __atomic_load_n(&snapshot, __ATOMIC_ACQUIRE);
   if (!snap || !first || !next) return 0;
   HANDLE h = snap(2 | 0x40000000, 0);
@@ -113,13 +126,28 @@ static void processors(void)
 
 /* ---- day or night. The car sends it to the unit as it changes; the first word of QVICIFCarSignal's record has it: 0 nothing came yet,
  * 1 day, 2 night. The unit also stores a value (GetNightMode, 1 is night), which the car's own programs read once, at their start: in a car
- * it said day through a whole evening. So it counts only until the signal speaks. ---- */
+ * it said day through a whole evening. So it counts only until the signal speaks.
+ * The signal jumps to night and back within 2 to 8 seconds (logs of an IHU 3.0), and may stop for a while. So what it says first counts at
+ * once, a change after that only when it has lasted, and a gap changes nothing. ---- */
+#define LASTS 10000
+static int lasting(int signal, u32 now)                /* the car's day (0) or night (1) as it is told on; -1: the signal has not spoken yet */
+{
+  static int told = -1, other;                         /* other: the signal says the other one, since `since` */
+  static u32 since;
+  if (signal != 1 && signal != 2) return told;
+  int n = signal == 2;
+  if (told < 0) told = n;
+  if (n == told) other = 0;
+  else if (!other) { other = 1; since = now; }
+  else if (now - since >= LASTS) { told = n; other = 0; }
+  return told;
+}
 static int dark(int mode)
 {
   static void *(*settings_make)(void *), *signals;
   static void (*settings_drop)(void *), (*signal_info)(void *, void *);
   static unsigned char (*stored_night)(void *);
-  static int looked, live_night = -1, last_signal = -1, last_stored = -1, last_mode = -1;
+  static int looked, last = -1, last_signal = -1, last_stored = -1, last_mode = -1;
   static u32 room[64];                                 /* the unit's object, or the 0x28 bytes of the record */
   if (!looked) {
     looked = 1;
@@ -137,18 +165,18 @@ static int dark(int mode)
   int stored = -1, signal = 0;
   if (settings_make && stored_night && settings_drop) { settings_make(room); stored = stored_night(room) & 0xFF; settings_drop(room); }
   if (signals) { memset(room, 0, sizeof room); signal_info(signals, room); signal = (int)room[0]; }
-  /* A gap after a valid reading must not switch a dark map back to stale daylight. */
-  if (signal == 1 || signal == 2) live_night = signal == 2;
-  int n = live_night >= 0 ? live_night : stored == 1;
-  if (signal != last_signal || stored != last_stored || mode != last_mode) {
+  int live = lasting(signal, GetTickCount()), n = live >= 0 ? live : stored == 1;
+  if (n != last || signal != last_signal || stored != last_stored || mode != last_mode) {      /* n: also when it is told on, some seconds after the signal */
     LOG("[car] %s (signal %d, stored %d), mode %d", n ? "night" : "day", signal, stored, mode);
-    last_signal = signal; last_stored = stored; last_mode = mode;
+    last = n; last_signal = signal; last_stored = stored; last_mode = mode;
   }
   return n;
 }
 
 /* ---- the driver display: only read, the car's menu sets it ---- */
-static volatile int small_display, display_view = -1;
+static volatile int small_display, display_view = -1, first_known;
+static int doubt;                                      /* it said that it is the 8-inch one, but only once */
+int car_known(void) { return __atomic_load_n(&first_known, __ATOMIC_ACQUIRE); }
 int car_small_display(void) { return small_display; }
 int car_display_view(void) { return display_view; }
 
@@ -178,6 +206,7 @@ static void look_at_display(void)
   if (make && kind_of && drop) {
     make(setting); int k = kind_of(setting) & 0xFF; drop(setting);
     int small = k == 1 && kind == 1;
+    doubt = k == 1 && !small;
     if (k != kind) { kind = k; LOG("[car] the driver display is of kind %d", k); }
     if (small != small_display) {
       small_display = small;
@@ -225,11 +254,7 @@ static DWORD car_thread(void *unused)
   int night = -1;
   (void)unused;
   Sleep(1000);
-  HANDLE th = dll_load("toolhelp.dll");
-  snapshot_close = dll_function(th, "CloseToolhelp32Snapshot");
-  first = dll_function(th, "Process32First"); next = dll_function(th, "Process32Next");
-  mod_first = dll_function(th, "Module32First"); mod_next = dll_function(th, "Module32Next");
-  __atomic_store_n(&snapshot, dll_function(th, "CreateToolhelp32Snapshot"), __ATOMIC_RELEASE);
+  tools();
   car_processes(1);
   modules();
   void *(*info)(void) = qvi("?GetInstance@QVICIFHUInfo@@SAPAV1@XZ");
@@ -243,6 +268,8 @@ static DWORD car_thread(void *unused)
     if (n != night) { night = n; LOG("[car] Android Auto is told: %s%s", n ? "night" : "day", mode ? " (as set by hand)" : ""); session_night(n); }
     if (display && g_set.car_position && !placing) { placing = 1; place_start(); }      /* only on a 3.2, and only once "Position: Car" is chosen: before that the car is not asked */
     if (display) look_at_display();
+    const int soon = doubt && !i;                      /* the first phone is told about its map: the second look comes sooner then */
+    if (!soon) __atomic_store_n(&first_known, 1, __ATOMIC_RELEASE);
     if (i % 3 == 2) processors();
     if (i % 15 == 14) {
       DWORD m[8] = { 32 }, room[2] = { 0, 0 };
@@ -251,7 +278,7 @@ static DWORD car_thread(void *unused)
       LOGD("[car] memory in use %u%%, free %u of %u kB, address space free %u kB; disk free %u MB", m[1], m[3] >> 10, m[2] >> 10, m[7] >> 10, room[0] >> 20 | room[1] << 12);
       car_processes(0);
     }
-    Sleep(2000);
+    Sleep(soon ? 500 : 2000);
   }
   return 0;
 }

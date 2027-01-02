@@ -12,8 +12,8 @@ Card {
     Column {
         anchors { left: parent.left; leftMargin: 24; right: steps.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
         spacing: 2
-        Text { width: parent.width; elide: Text.ElideRight; text: me.name; color: plane.ink; font.pixelSize: 27 }
-        Text { width: parent.width; wrapMode: Text.WordWrap; text: me.hint; color: plane.soft; font.pixelSize: 21; visible: me.hint !== "" }
+        Text { width: parent.width; elide: Text.ElideRight; text: plane.tr(me.name); color: plane.ink; font.pixelSize: 27 }
+        Text { width: parent.width; wrapMode: Text.WordWrap; text: plane.tr(me.hint); color: plane.soft; font.pixelSize: 21; visible: me.hint !== "" }
     }
     Row {
         id: steps

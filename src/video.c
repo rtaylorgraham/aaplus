@@ -322,9 +322,10 @@ static int give(const u8 *a, u32 an, const u8 *b, u32 bn, u32 ts)
 {
   u32 at = 0, all = an + bn;
   u64 us = (u64)ts * 1000u;
-  lock_in(&lk); for (int i = 0; i < 16; i++) if (lag_in[i].came && lag_in[i].key == (u32)us && !lag_in[i].given) lag_in[i].given = GetTickCount(); lock_out(&lk);
+  way w = { 0 };
+  lock_in(&lk); for (int i = 0; i < 16; i++) if (lag_in[i].came && lag_in[i].key == (u32)us && !lag_in[i].given) { lag_in[i].given = GetTickCount(); w = lag_in[i]; } lock_out(&lk);
   if (other) { if (!give_other(a, an, b, bn)) return 0; fed++; fed_bytes += all; return 1; }
-  if (plane) { if (an) graph30_give(a, an); graph30_give(b, bn); fed++; fed_bytes += all; return 1; }
+  if (plane) { if (an) graph30_give(a, an); if (w.came) graph30_when(w.came, ts, w.touch); graph30_give(b, bn); fed++; fed_bytes += all; return 1; }
   while (at < all) {
     omx_buffer *q = free_input();
     if (!q) return 0;
@@ -380,6 +381,7 @@ void video_check(void)
   marker(w);
   if (!ihu_file_exists(w)) return;
   hold = marked = 1;
+  session_720("the last run ended while the decoder was starting");
   LOGE("[video] the last run ended while the decoder was starting: it is left alone until \"Try anyway\" is pressed");
 }
 void video_dare(void) { LOG("[video] the user wants the decoder all the same"); hold = 0; }
@@ -392,11 +394,13 @@ enum { AGAIN = 3, WORKED = 300 };
 static u32 pause;
 static int plane_fails(int *tries, u32 shown)
 {
-  if (shown >= WORKED) *tries = 0;
+  static int large;                                    /* 1080 lines have worked since the start: what fails later has another cause, so all tries are for them */
+  if (shown >= WORKED) { *tries = 0; if (now.h == 1080) large = 1; }
   pause = shown >= WORKED ? 500 : 2000;
   LOGE("[video] the unit's filters: %s", graph30_error());
   if (plane) shut(); else graph30_close();
   mark(0);
+  if (now.h == 1080 && *tries >= (large ? AGAIN : 1) && session_720("the unit's filters do not do it")) { usb_retry(); return -5; }      /* the phone is asked once more, at 720 */
   if ((*tries)++ < AGAIN) { LOG("[video] all of it is let go after %u pictures; try %d in %u ms", shown, *tries, pause); return -4; }
   LOGE("[video] the last try failed as well: no picture until the phone is plugged in again");
   ui_video_bad(3);
@@ -692,6 +696,24 @@ int video_brightest(int from, int to)
   if (newest >= 0 && from >= 0 && to <= pic_h) for (int y = from; y < to; y += 6) for (int x = 3; x < pic_w; x += 6) { int l = picture[newest][y * pic_w + x]; if (l > most) most = l; }
   lock_out(&lk);
   return most;
+}
+
+int video_dark(int to, int *band)
+{
+  int dark = 0, all = 0, rows = 0, run = 0, longest = 0;
+  *band = 0;
+  if (!work) return -1;
+  lock_in(&lk);
+  if (newest >= 0 && to <= pic_h) for (int y = 4; y < to; y += 12) {
+    int here = 0, of = 0;
+    for (int x = 5; x < pic_w; x += 12) { of++; here += picture[newest][y * pic_w + x] <= 20; }
+    all += of; dark += here; rows++;
+    run = here * 5 >= of * 4 ? run + 1 : 0;            /* four fifths of it: the speed may stand on it */
+    if (run > longest) longest = run;
+  }
+  lock_out(&lk);
+  if (rows) *band = longest * 100 / rows;
+  return all ? dark * 100 / all : -1;
 }
 
 static void threads(void)

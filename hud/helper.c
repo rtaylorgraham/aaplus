@@ -1,40 +1,28 @@
 /* helper.c - AAProdigyHud.dll, which runs inside the car's DIMManager.exe and shows the next turn on the head-up display and in the driver display.
  *
  * There is no way to the head-up display from outside: IPILib and QtVictoriaIF know nothing of it. The car's own navigation has its signs
- * drawn by DIMManager.exe, which the car's HMI asks for it over a queue that has room for one caller only. So src/hud.c has DIMManager load
- * this file, and here the same three functions are called that the HMI's requests end in: draw a sign, show an area, forget a route. That
- * was found out by the OpenIHU project, where it ran in a car with an IHU 3.2. This is written anew after what was read out of
+ * drawn by DIMManager.exe, which the car's HMI asks for it over a queue that has room for one caller only. So src/hud.c maps this file
+ * into DIMManager's own memory and starts it running there (its loader, and kick() below) - the ordinary CeLoadLibraryInProcess never runs
+ * a DllMain on this car - and here the same three functions are called that the HMI's requests end in: draw a sign, show an area, forget a
+ * route. That was found out by the OpenIHU project, where it ran in a car with an IHU 3.2. This is written anew after what was read out of
  * DIMManager.exe, for the 3.2 and for the 3.0, where it has not run yet.
  *
  * A mistake in here ends the driver display, so:
- *  - nothing is touched unless DIMManager's whole code is, to the last byte, one of the two that were read (their sums are below);
+ *  - nothing is touched unless DIMManager's whole code is, to the last byte, one of the two that were read (src/hud.c sums it, from outside:
+ *    in here the reading of its header ended it), and before anything is drawn the car's window object must still carry that build's known
+ *    vtable (find_handler);
  *  - the car's functions are called on DIMManager's own thread for such things, by an event as its other parts send them, never from ours;
  *  - what is handed over is made, given and taken down within one such event, as the car's own handler does it: the car copies it;
  *  - a fault in there is caught (on_fault), and after one nothing more is done but to take away what is shown;
  *  - if the app is gone without a word, what is shown is taken away after three seconds.
  * The file stays loaded until the unit restarts: it cannot be known when the car's threads have left it. Then it only waits. */
 #include "wire.h"
+#include "cars.h"
 #include "../ihu/thread.h"
 
 int guarded(u32 *slot, void (*fn)(void *), void *arg);
 void guarded_back(void);
 
-typedef struct {
-  u32 stamp, code_size, code_sum;                      /* of the file's header; how long its code is, from 0x11000, and the CRC-32 of that */
-  u32 service, data, window_table, handler_table;      /* where the two objects are kept; what the objects of the way to the event thread begin with */
-  u32 draw, area, forget, connected, find, read;
-  u32 pictures, queue;                                 /* where the data's object has the one that keeps the drawn signs, and the list of those to be drawn */
-  u32 make[5], drop[5], make_head, make_items, drop_items;     /* sign, pictures, road, exit, lanes */
-  u32 bool_at, int_at, string_at, set_string, event_make, event_post;      /* the program's slots for these of other libraries */
-} program;
-static const program programs[2] = {
-  { 0x60F0631F, 0x82D70, 0x6B0DACAB, 0x165244, 0x165724, 0x96864, 0x94B2C, 0x160B8, 0x15E1C, 0x16128, 0x23754, 0x37E28, 0x3804C, 0x90, 0x94,    /* an IHU 3.2 */
-    { 0x1C3E4, 0x1CEC8, 0x1D230, 0x1DB40, 0x1E120 }, { 0x16ADC, 0x16BD8, 0x16CD8, 0x16E38, 0x16F38 }, 0x1A8E0, 0x1AAD8, 0x166E8,
-    0xBD0D4, 0xBD0DC, 0xBD0E4, 0xBD12C, 0xBD45C, 0xBD470 },
-  { 0x5D6FEC01, 0x7FE48, 0xA3A0A4D4, 0x160A4C, 0x160F2C, 0x9395C, 0x91B6C, 0x15C4C, 0x159B0, 0x15CBC, 0x23044, 0x34EC4, 0x350E8, 0x8C, 0x90,    /* an IHU 3.0 */
-    { 0x1BF88, 0x1CA6C, 0x1CDD4, 0x1D6E4, 0x1DCC4 }, { 0x16670, 0x1676C, 0x1686C, 0x169CC, 0x16ACC }, 0x1A484, 0x1A67C, 0x1627C,
-    0xB90D4, 0xB90DC, 0xB90E4, 0xB912C, 0xB944C, 0xB9460 },
-};
 #define ROUTE (-2147483647)                            /* the number of our route; the car's own are positive */
 #define W(a) (*(volatile u32 *)(size_t)(a))
 #define CALL(type, a) ((type)(size_t)(a))              /* the car's functions are ARM code, at even addresses */
@@ -43,6 +31,7 @@ static const program *car;
 static hud_share *share;
 static hud_turn now;                                   /* what the app wants; written only while no event is on its way */
 static int want;
+static volatile int via_kick;                          /* set by kick(): the worker was started by the vtable-redirect trampoline, not by DllMain */
 
 int ihu_main(void) { return 0; }                       /* for crt0.c, which is in here for memcpy */
 
@@ -66,16 +55,7 @@ static LONG on_fault(void **info)
   return 0;
 }
 
-/* ---- is it the program that was read ---- */
-static u32 sum_of(const u8 *p, u32 n)
-{
-  static u32 table[256];
-  if (!table[1]) for (u32 i = 0; i < 256; i++) { u32 v = i; for (int k = 0; k < 8; k++) v = v & 1 ? v >> 1 ^ 0xEDB88320u : v >> 1; table[i] = v; }
-  u32 s = 0xFFFFFFFFu;
-  while (n--) s = s >> 8 ^ table[(s ^ *p++) & 255];
-  return ~s;
-}
-
+/* ---- which build are we in ---- */
 static void look(void *unused)
 {
   static wchar_t path[260];
@@ -85,14 +65,13 @@ static void look(void *unused)
   share->why = WHY_PROGRAM;
   if (n < m || n >= 260) return;
   for (int i = 0; i < m; i++) if ((path[n - m + i] | 32) != name[i]) return;      /* "." is 0x2E, which has that bit */
-  u32 pe = W(0x1003C);
-  if ((W(0x10000) & 0xFFFF) != 0x5A4D || pe > 0x800 || pe & 3 || W(0x10000 + pe) != 0x4550) return;
-  for (int i = 0; i < 2 && !car; i++) if (W(0x10000 + pe + 8) == programs[i].stamp) car = &programs[i];
-  if (!car) return;
-  share->why = WHY_CODE;
-  if (sum_of((const u8 *)0x11000, car->code_size) != car->code_sum) { car = 0; return; }
-  share->why = WHY_IMPORTS;
-  if (!W(car->bool_at) || !W(car->int_at) || !W(car->string_at) || !W(car->set_string) || !W(car->event_make) || !W(car->event_post)) { car = 0; return; }
+  /* The loader read DIMManager's header CROSS-PROCESS - the only safe way, as that page faults when it is
+   * read from inside the process on this CE - and left which of the two builds it is in share->car_index. We
+   * trust it and read NOTHING of DIMManager's own image here: no header, no code sum, no imports. That
+   * in-process read was found, the hard way, to be what crashed the unit. */
+  u32 ci = share->car_index;
+  if (ci > 1) return;
+  car = &programs[ci];
   share->why = WHY_NOTHING;
 }
 
@@ -107,7 +86,9 @@ static void find_handler(void *unused)
   window = W(service + 48);
   if (!window || window & 3 || W(window) != car->window_table) return;
   h = W(window + 4);
-  if (!h || h & 3 || W(h) != car->handler_table || !W(h + 444)) return;
+  if (!h || h & 3) return;                             /* before it is read: a fault would be the end of the helper */
+  u32 hvt = W(h);
+  if ((hvt != car->handler_table && hvt != share->fake_vt) || !W(h + 444)) return;      /* accept our verbatim vtable copy too: the redirect hooks this very object */
   handler = h;
 }
 
@@ -322,14 +303,14 @@ static void take(hud_turn *to)                         /* as the app wrote it; i
 
 static DWORD stay(void *unused)
 {
-  static wchar_t me[260];
-  static HANDLE module;
   (void)unused;
-  if (GetModuleFileNameW(ihu_instance, me, 260)) module = LoadLibraryW(me);      /* whatever becomes of the app: this stays loaded */
+  /* No self-pin is needed: the loader manually mapped us with VirtualAllocEx into DIMManager, and that
+   * region is never freed, so the code stays until the unit restarts. (There is no module to pin - no
+   * DllMain ran.) */
   HANDLE core = LoadLibraryW(L"coredll.dll"), map = CreateFileMappingW(INVALID_HANDLE_VALUE, 0, 4 /* PAGE_READWRITE */, 0, HUD_SHARE_SIZE, HUD_SHARE);
   void *(*net)(DWORD, void *) = core ? GetProcAddressW(core, L"AddVectoredExceptionHandler") : 0;
   share = map ? MapViewOfFile(map, 6 /* read and write */, 0, 0, 0) : 0;
-  if (!module || !share || share->magic != HUD_MAGIC || share->helper != HUD_HELPER) return 0;      /* nobody of ours has asked for it */
+  if (!share || share->magic != HUD_MAGIC || share->helper != HUD_HELPER) return 0;      /* nobody of ours has asked for it */
   share->state = HUD_LOOKING;
   if (!net || !net(1, (void *)on_fault)) { share->why = WHY_NO_NET; share->state = HUD_REFUSED; return 0; }
   if (guarded(&slots[0], look, 0)) car = 0;
@@ -361,13 +342,19 @@ static DWORD stay(void *unused)
   }
 }
 
-int hud_entry(HINSTANCE module, DWORD reason, void *reserved)      /* DllMain, under the loader's lock: only a thread is begun */
+/* kick() - the vtable-redirect bootstrap entry, and the DLL's entry point (so the loader's manual mapper
+ * finds it at AddressOfEntryPoint, with no export table for the CE post-link fixer to trip over). The loader
+ * built a verbatim copy of the EventHandler's vtable with every code slot replaced by a tiny ARM trampoline
+ * (push {r0-r3,lr}; blx kick; pop; bx original) and swapped the object's vtable POINTER to it. DIMManager
+ * calls that object's virtual methods constantly, so the next such call lands here, on a real DIMManager
+ * thread, and then tail-calls the real method - nothing is skipped. The worker must be started EXACTLY ONCE
+ * however many times a trampoline re-enters us, and we must be silent and fast after: an atomic exchange
+ * gives both. No DllMain runs for a manually-mapped image - which is why the shipping CeLoadLibraryInProcess
+ * bootstrap of helper 1 never did anything on the car. (This is never called as a real DLL entry - we are
+ * never loaded the ordinary way - so its signature does not matter.) */
+void kick(void)
 {
-  (void)reserved;
-  if (reason != 1) return 1;
-  ihu_instance = module;
+  if (__atomic_exchange_n(&via_kick, 1, __ATOMIC_ACQ_REL)) return;
   HANDLE th = ihu_thread(0x10000, stay, 0, 0x10000 /* STACK_SIZE_PARAM_IS_A_RESERVATION */, 0);
-  if (!th) return 0;
-  CloseHandle(th);
-  return 1;
+  if (th) CloseHandle(th);
 }
