@@ -123,6 +123,7 @@ void aa_key(aa *s, int code, int down);
 int aa_talking(const aa *s);                           /* 1: a voice session runs, the assistant's */
 int aa_voice(aa *s);                                   /* starts the assistant, as the voice button held in a car: 1 asked, -1 it listens already, 0 no phone */
 void aa_video_focus(aa *s, int ours);                  /* 1: show us, 0: the screen is another's */
+int aa_layout_trouble(const aa *s);                   /* 1: this phone went twice when it was asked for another layout: it is not asked again */
 int aa_theme_trouble(const aa *s);                    /* 1: this phone went silent when it was asked for another theme in a running picture */
 void aa_layout(aa *s, int below);                      /* so many lines at the bottom of what is shown are hidden from now on: the phone is asked to do without them */
 void aa_video_done(aa *s, int frames);                 /* so many have been decoded */

@@ -698,6 +698,21 @@ int video_brightest(int from, int to)
   return most;
 }
 
+int video_corner(int lines)
+{
+  int c = -1;
+  if (!work) return -1;
+  lock_in(&lk);
+  if (newest >= 0 && lines > 4 && lines <= pic_h && pic_w > 8) {
+    const u8 *p = picture[newest], *q = p + pic_w * pic_h + (lines / 2 - 2) * pic_w + pic_w - 4;      /* colours in pairs, each for two columns and two rows */
+    int l = (p[(lines - 4) * pic_w + pic_w - 4] - 16) * 298, u = q[0] - 128, v = q[1] - 128, o[3] = { l + 409 * v, l - 100 * u - 208 * v, l + 516 * u };
+    c = 0;
+    for (int i = 0; i < 3; i++) { int k = (o[i] + 128) >> 8; c = c << 8 | (k < 0 ? 0 : k > 255 ? 255 : k); }
+  }
+  lock_out(&lk);
+  return c;
+}
+
 int video_dark(int to, int *band)
 {
   int dark = 0, all = 0, rows = 0, run = 0, longest = 0;

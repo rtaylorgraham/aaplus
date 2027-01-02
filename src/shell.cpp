@@ -16,43 +16,45 @@ extern "C" void clusterout_dare(void);                  /* clusterout.c */
 /* ---- meta-object of AutoShell ------------------------------------------------ */
 
 static const struct {
-  QByteArrayData data[9];
-  char chars[65];
+  QByteArrayData data[10];
+  char chars[73];
 } shell_strings = {
   { /* offset = where the text starts, counted from its own entry */
-    { -1, 9, 0, 9 * 16 - 0 * 16 + 0 },      /* 0 "AutoShell" */
-    { -1, 6, 0, 9 * 16 - 1 * 16 + 10 },      /* 1 "onWill" */
-    { -1, 0, 0, 9 * 16 - 2 * 16 + 17 },      /* 2 "" */
-    { -1, 5, 0, 9 * 16 - 3 * 16 + 18 },      /* 3 "onDid" */
-    { -1, 7, 0, 9 * 16 - 4 * 16 + 24 },      /* 4 "onFrame" */
-    { -1, 6, 0, 9 * 16 - 5 * 16 + 32 },      /* 5 "onFull" */
-    { -1, 9, 0, 9 * 16 - 6 * 16 + 39 },      /* 6 "onCommand" */
-    { -1, 7, 0, 9 * 16 - 7 * 16 + 49 },      /* 7 "onTouch" */
-    { -1, 6, 0, 9 * 16 - 8 * 16 + 57 },      /* 8 "onDraw" */
+    { -1, 9, 0, 10 * 16 - 0 * 16 + 0 },      /* 0 "AutoShell" */
+    { -1, 6, 0, 10 * 16 - 1 * 16 + 10 },      /* 1 "onWill" */
+    { -1, 0, 0, 10 * 16 - 2 * 16 + 17 },      /* 2 "" */
+    { -1, 5, 0, 10 * 16 - 3 * 16 + 18 },      /* 3 "onDid" */
+    { -1, 7, 0, 10 * 16 - 4 * 16 + 24 },      /* 4 "onFrame" */
+    { -1, 6, 0, 10 * 16 - 5 * 16 + 32 },      /* 5 "onFull" */
+    { -1, 9, 0, 10 * 16 - 6 * 16 + 39 },      /* 6 "onCommand" */
+    { -1, 7, 0, 10 * 16 - 7 * 16 + 49 },      /* 7 "onTouch" */
+    { -1, 6, 0, 10 * 16 - 8 * 16 + 57 },      /* 8 "onDraw" */
+    { -1, 7, 0, 10 * 16 - 9 * 16 + 64 },      /* 9 "onCover" */
   },
-  "AutoShell\0onWill\0\0onDid\0onFrame\0onFull\0onCommand\0onTouch\0onDraw\0"
+  "AutoShell\0onWill\0\0onDid\0onFrame\0onFull\0onCommand\0onTouch\0onDraw\0onCover\0"
 };
 
 static const unsigned shell_data[] = {
   7,        /* revision */
   0,        /* class name */
   0, 0,     /* class info */
-  7, 14,    /* methods: count, offset */
+  8, 14,    /* methods: count, offset */
   0, 0,     /* properties */
   0, 0,     /* enums */
   0, 0,     /* constructors */
   0,        /* flags */
   0,        /* signal count */
   /* slots: name, argc, parameters, tag, flags (public slot) */
-  1, 0, 49, 2, 0x0a,
-  3, 0, 50, 2, 0x0a,
-  4, 0, 51, 2, 0x0a,
-  5, 0, 52, 2, 0x0a,
-  6, 0, 53, 2, 0x0a,
-  7, 0, 54, 2, 0x0a,
-  8, 0, 55, 2, 0x0a,
+  1, 0, 54, 2, 0x0a,
+  3, 0, 55, 2, 0x0a,
+  4, 0, 56, 2, 0x0a,
+  5, 0, 57, 2, 0x0a,
+  6, 0, 58, 2, 0x0a,
+  7, 0, 59, 2, 0x0a,
+  8, 0, 60, 2, 0x0a,
+  9, 0, 61, 2, 0x0a,
   /* parameters: return type only (QMetaType::Void) */
-  43, 43, 43, 43, 43, 43, 43,
+  43, 43, 43, 43, 43, 43, 43, 43,
   0
 };
 
@@ -133,10 +135,11 @@ static int button(int qt_key)
 class AutoShell : public QObject {
 public:
   QQuickView *const view;
+  bool covers;                                         /* the car can tell of a tap on the picture above the small view */
 
   AutoShell(QQuickView *v, QIVIBuiltInSystemUI *ui)
-    : QObject(0), view(v), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), quick(0), beats(0), seen(0),
-      described(0), told_keys(0), logs_seen(~0u), pressed(0), touches(false), mouse_only(-1), shown(-1), told_size(0), told_waits(0), address_high(0), told_taken(0), plane_rows(0), pages(0), top(0), smaller(false), last(), said(),
+    : QObject(0), view(v), covers(false), sysui(ui), timer(0), ticks(0), changing(false), allowed(false), loaded(false), frames(0), blank(0), beat(0), quick(0), beats(0), seen(0),
+      described(0), told_keys(0), logs_seen(~0u), pressed(0), touches(false), mouse_only(-1), shown(-1), told_size(0), told_waits(0), address_high(0), told_taken(0), plane_rows(0), pages(0), top(0), cover_ours(false), smaller(false), last(), said(),
       by_car(false), done(false), opened(false), at(0), at_since(0), since(0), last_ask(0), asked_closed(0), asked_open(0), given(0), born(GetTickCount()), tick(born), clock(wall()) { }
 
   const QMetaObject *metaObject() const override { return &shell_meta; }
@@ -146,8 +149,8 @@ public:
     id = QObject::qt_metacall(c, id, a);
     if (id < 0) return id;
     if (c == QMetaObject::InvokeMetaMethod) {
-      if (id < 7) shell_static_metacall(this, c, id, a);
-      id -= 7;
+      if (id < 8) shell_static_metacall(this, c, id, a);
+      id -= 8;
     }
     return id;
   }
@@ -193,6 +196,17 @@ public:
   {
     LOG("[view] full screen asked for");
     if (sysui) sysui->requestFullScreenView();
+  }
+
+  /* A tap on the picture at the left end of the strip above the small view, which is the car's: it tells of it and leaves the tile open (coverBeat).
+   * So it is the button for full screen. Kind 0 is a tap, as an IHU 3.2 sends it; it has sent no other */
+  void onCover(void **a)
+  {
+    int kind = a && a[1] ? *(int *)a[1] : -1;
+    LOG("[view] the picture above is touched, kind %d, state %u", kind, last.layoutState);
+    if (kind || last.layoutState != 3 || changing) return;
+    if (said.stage == AA_RUNNING && !said.projecting && !pages) session_show();      /* as main.qml's openFull */
+    onFull();
   }
 
   /* command(int what, int value) of main.qml */
@@ -245,6 +259,7 @@ public:
     case 32: g_set.map_smooth = v != 0; break;         /* an IHU 3.0's live map; when it is opened next */
     case 31: session_map_pinch(v > 0); return;         /* the test with live_map_touch */
     case 35: g_set.keep_radio = v == 2 ? 2 : v != 0; if (v) { radio_dare(); radio_start(); } break;      /* at once: the next time the phone wants the sound */
+    case 44: g_set.radio_button = v != 0; show(); view->quickWindow()->update(); break;      /* at once: the small view's button for whose sound plays */
     case 39: if (v == 2) { g_set.calls_quiet = 1; break; } warn_gone = 1; return;      /* the warning about calls: 1 away for this phone's stay, 2 not again */
     case 40: g_set.calls_quiet = v != 0; warn_gone = 0; break;
     case 37: g_set.mic_claim = v != 0; break;           /* the next time the phone listens */
@@ -346,13 +361,14 @@ public:
   }
 
   /* The phone's picture: in full screen, all of the place. In the small view all that is free there, at the same scale: the upper part of
-   * the picture, into which the phone is asked to fit itself (session_part), and two buttons of the page on it, at the top right.
+   * the picture, into which the phone is asked to fit itself (session_part), and the button for the settings at the right end of the phone's own bar, over its clock: the unit
+   * shows the time itself. Full screen is a tap on the picture in the strip above (onCover), or a second button where that is not to be had.
+   * Where the bar is not at the lower edge (session_bar) the buttons are on the picture, round, at the top right.
    * Otherwise the phone is told that the screen is not its own. An IHU 3.0 draws the picture on its video plane, and that only in full screen so far. */
   void show()
   {
     bool small = last.layoutState == 3, open = ((small && !video_plane()) || last.layoutState == 4) && !pages;
     int on = open && said.projecting && !said.video_bad, x = last.x, y = last.y, w = last.width, h = last.height, part = 10000;
-    const int knob = 76, edge = 12;
     if (small) {
       y = top; h = last.y + last.height - top;
       if (w < 300 || h < 150) on = 0;                  /* no room */
@@ -366,11 +382,18 @@ public:
     if (strip) { y += strip; h -= strip; part = part * h / (h + strip); }
     set("warnY", strip ? strip_y : -1);
     set("viewX", x); set("viewY", y); set("viewWidth", w); set("viewHeight", h);
-    int ky = y + edge, fx = x + w - edge - knob, gx = fx - edge - knob;
-    set("knobSize", knob); set("knobY", ky); set("fullX", fx); set("gearX", gx);
+    int cover = covers && small && top - last.y >= 110;      /* as high as main.qml wants it for the strip */
+    int third = told_radio > 0 && g_set.radio_button, bar = small ? session_bar(h) : 0, knob = !bar ? 76 : third && !cover ? 58 : 66, edge = bar ? 6 : 12;      /* three have to leave the song in the bar its place */
+    int ky = bar ? y + h - bar : y + edge, fx = x + w - edge - knob, gx = cover ? fx : fx - edge - knob, cx = gx - edge - knob;
+    int left = (third ? cx : gx) - (cover && !third ? edge : 2 * edge);      /* one button alone leaves the phone's number of notifications free */
+    left += (x + w - left) & 1;
+    set("knobSize", knob); set("knobY", ky); set("fullX", fx); set("gearX", gx); set("carX", cx); set("coverFull", cover); set("barX", left); set("barHeight", bar);
+    bar_high = bar;
     if (open) session_part(part);
     session_screen(open);
-    if (small && on) screen_holes(gx + knob / 2, ky + knob / 2, fx + knob / 2, ky + knob / 2, knob / 2 - 1, told_radio > 0); else screen_holes(0, 0, 0, 0, 0, 0);
+    if (small && on && bar) screen_holes((left + x + w) / 2, ky + bar / 2, (left + x + w) / 2, ky + bar / 2, 1, 0, (x + w - left) / 2 - 1, bar / 2 - 1);      /* the end of the bar, a box */
+    else if (small && on) screen_holes((cover && third ? cx : gx) + knob / 2, ky + knob / 2, fx + knob / 2, ky + knob / 2, knob / 2 - 1, third && !cover, 0, 0);
+    else screen_holes(0, 0, 0, 0, 0, 0, 0, 0);
     if (on) session_place(x, y, w, h, part); else screen_place(0, 0, 0, 0, 10000);
     if (small != smaller) { smaller = small; if (on) { LOG("[view] the phone's picture is now %dx%d at %d,%d", w, h, x, y); view->quickWindow()->update(); } }
     if (on != shown) { shown = on; LOG("[view] the phone's picture is %s", on ? "on the screen" : "not shown"); view->quickWindow()->update(); }
@@ -420,11 +443,31 @@ private:
     onPicture();
     session_touch_tick();
     words_beat();
-    if (beats % 10 == 0) news();
+    if (beats % 10 == 0) { news(); barColour(); coverBeat(); }
     if (beats % 5 == 0) permit_beat();
     if (beats % 50 == 0) { slept(); if (described == 1 && tile_news(said)) describe(sysui, true); }
     fullByItself();
     if (++beats % 3000 == 0) LOGD("[view] %u frames drawn, state %u", frames, last.layoutState);
+  }
+
+  /* The ground of our buttons in the phone's bar: what the phone has under them, black or, by day, maybe light */
+  void barColour()
+  {
+    int c = bar_high && shown == 1 && last.layoutState == 3 ? session_corner() : -1;
+    if (c < 0 || c == bar_colour) return;
+    bar_colour = c;
+    set("barColour", c);
+  }
+
+  /* Whose a tap on the picture above is. Ours only while the tile is open: on the closed tile the car would no longer open it then. Here and not
+   * in applyLayout, where the app ended in the emulator of an IHU 3.2 right after the first picture, three times of three */
+  void coverBeat()
+  {
+    bool ours = covers && last.layoutState == 3 && !changing;
+    if (ours == cover_ours) return;
+    cover_ours = ours;
+    LOG("[view] a tap on the picture above is %s", ours ? "ours" : "the car's");
+    sysui->requestSwitchImageOperationOnTile(!ours);
   }
 
   /* Full screen by itself (the setting full_screen).
@@ -501,7 +544,7 @@ private:
       int w = !g_set.calls_quiet && !warn_gone && u.projecting && session_calls_missing();
       if (w != warn_on) { warn_on = w; LOG("[view] the warning that the phone is not in the car's Bluetooth %s", w ? "is shown" : "goes"); show(); view->quickWindow()->update(); }
     }
-    if (radio_state() != told_radio) { told_radio = radio_state(); set("carAudio", told_radio); show(); view->quickWindow()->update(); }      /* the third button on the small view comes or goes */
+    if (radio_state() != told_radio) { told_radio = radio_state(); set("carAudio", told_radio); show(); view->quickWindow()->update(); }      /* the button for it on the small view comes or goes */
     if (u.playing != said.playing) set("playing", u.playing);
     if (u.identity != said.identity) set("identity", u.identity);
     if (told_size != resolution() || told_taken != settings_taken) showSettings();
@@ -539,7 +582,7 @@ private:
     set("carlife", g_set.carlife);
     set("version", APP_VERSION);
     if (!words_said) { words_said = true; set("wording", lang_words()); }
-    set("mapSong", g_set.map_song); set("songAlone", g_set.song_alone); set("mapZoom", (g_set.live_dpi * 100 + 70) / 140); set("mapTouch", g_set.live_touch); set("hotspot", g_set.hotspot); set("keepRadio", g_set.keep_radio); set("callsQuiet", g_set.calls_quiet); set("voiceLater", guide_later()); set("micClaim", g_set.mic_claim); set("mapSmooth", g_set.map_smooth);
+    set("mapSong", g_set.map_song); set("songAlone", g_set.song_alone); set("mapZoom", (g_set.live_dpi * 100 + 70) / 140); set("mapTouch", g_set.live_touch); set("hotspot", g_set.hotspot); set("keepRadio", g_set.keep_radio); set("radioButton", g_set.radio_button); set("callsQuiet", g_set.calls_quiet); set("voiceLater", guide_later()); set("micClaim", g_set.mic_claim); set("mapSmooth", g_set.map_smooth);
   }
 
   void watch()
@@ -569,6 +612,7 @@ private:
   int described;                                       /* the tile: 0 to be given, 1 what plays or the name, and the picture, 2 empty */
   unsigned told_keys, logs_seen;
   bool words_said = false;
+  int bar_high = 0, bar_colour = 0;                    /* the phone's bar in the small view, see show */
   int pressed;
   bool touches;
   int told_radio;                                      /* whose sound plays, as the page has it */
@@ -577,6 +621,7 @@ private:
   int plane_rows;
   int pages;                                           /* 1: the settings are open although the phone's picture could be shown */
   int top;                                             /* where the part of the place begins that no banner of the unit covers */
+  bool cover_ours;                                     /* it tells us now */
   bool smaller;
   SystemUI_LayoutInfo last;
   ui_state said;
@@ -598,6 +643,7 @@ static void shell_static_metacall(QObject *o, QMetaObject::Call c, int id, void 
   else if (id == 4) s->onCommand(a);
   else if (id == 5) s->onTouch(a);
   else if (id == 6) screen_draw();                     /* on Qt's drawing thread: touches nothing of the object */
+  else if (id == 7) s->onCover(a);
 }
 
 static bool link_signal(QObject *sender, const char *signal, QObject *receiver, const char *slot, const char *what, Qt::ConnectionType how = Qt::AutoConnection)
@@ -648,7 +694,8 @@ AutoShell *shell_start(QQuickView *view)
     SystemUI_StartUpInfo st = sysui->requestGetStartUpInformation();
     LOG("[view] start-up info: resume=%u category=%u audio=%u", st.isResume, st.appCategory, st.audioPriority);
     if (st.isResume & 0xFF) shell->startedByCar("started by the car");      /* one byte; the others are not set by the unit */
-    sysui->requestSwitchImageOperationOnTile(true);
+    sysui->requestSwitchImageOperationOnTile(true);    /* true: kept from us, see coverBeat */
+    shell->covers = !ihu30() && link_signal(sysui->object(), "2notifyImageOperationOnTile(GestureOperation)", shell, "1onCover()", "notifyImageOperationOnTile");
   }
   return shell;
 }

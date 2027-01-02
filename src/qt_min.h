@@ -175,7 +175,7 @@ public:
   QIVIBuiltInSystemUI();
   SystemUI_StartUpInfo requestGetStartUpInformation() const;
   SystemUI_LayoutInfo getWidgetAttribute() const;
-  void requestSwitchImageOperationOnTile(bool enabled);
+  void requestSwitchImageOperationOnTile(bool suppress);
   void requestFullScreenView() const;
   void reportWillSetWidgetStateCompleted(PausingResult result) const;
   void reportDidSetWidgetStateCompleted(DrawingResult result) const;

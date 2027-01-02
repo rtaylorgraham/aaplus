@@ -337,6 +337,22 @@ static void shape(int *pw, int *ph, int *uw, int *uh)
   *pw = w; *ph = h; *uw = used_w; *uh = used_h;
 }
 
+static int dpi_of(int uw, int h) { return g_set.dpi ? video_plane() ? g_set.dpi * h / 720 : g_set.dpi : 160 * uw * g_set.size / (g_set.full_w * 100); }
+
+/* The small view has the scale of full screen, which is that of the car's own Android Auto there: 748x480 points at 160 to the inch, one for each of the screen's (read from
+ * the program of an IHU 3.2). A phone puts its bar at the lower edge when its picture is high enough, else at the left. Seen with Android Auto 18.2: below at 467 points, at
+ * the left at 441 */
+int session_bar(int high)
+{
+  enum { BAR = 80, HIGH = 467 };                       /* both in points of 160 to the inch */
+  int w, h, uw, uh, dpi;
+  if (cl_active() || video_plane() || !g_set.small_layout || (core && aa_layout_trouble(core))) return 0;
+  shape(&w, &h, &uw, &uh);
+  dpi = dpi_of(uw, h);
+  return high * uw * 160 >= HIGH * dpi * g_set.full_w ? (BAR * dpi * g_set.full_w + 80 * uw) / (160 * uw) : 0;
+}
+int session_corner(void) { return cl_active() ? -1 : video_corner(part_h); }
+
 int session_dpi_normal(void)
 {
   int w, h, uw, uh;
@@ -361,7 +377,7 @@ void session_open(int wireless)
   c.width = w; c.height = h; c.fps = video_plane() ? 30 : g_set.fps;
   c.margin_w = w - uw; c.margin_h = h - uh;
   cx = c.margin_w / 2; cy = c.margin_h / 2;
-  c.dpi = g_set.dpi ? video_plane() ? g_set.dpi * h / 720 : g_set.dpi : 160 * uw * g_set.size / (g_set.full_w * 100);
+  c.dpi = dpi_of(uw, h);
   c.touch_w = uw; c.touch_h = uh;
   c.unacked = wireless && g_set.unacked < 8 ? 8 : g_set.unacked;      /* an answer takes longer through the air */
   c.touch_micros = g_set.touch_micros; c.ui_theme = g_set.ui_theme;

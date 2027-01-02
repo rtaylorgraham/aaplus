@@ -43,7 +43,7 @@ Item {
         for (var i = 0; i < want.length; i++) check(name + " says \\"" + want[i] + "\\"", all.indexOf(want[i]) >= 0, all)
     }
     property var full: ({ safeX: 10, safeY: 56, safeWidth: 748, safeHeight: 856, freeY: 56, layoutState: 4, viewX: 10, viewY: 56, viewWidth: 748, viewHeight: 856 })
-    property var home: ({ safeX: 8, safeY: 320, safeWidth: 748, safeHeight: 576, freeY: 499, layoutState: 3, viewX: 8, viewY: 499, viewWidth: 748, viewHeight: 397, knobSize: 76, knobY: 511, fullX: 668, gearX: 580 })
+    property var home: ({ safeX: 8, safeY: 320, safeWidth: 748, safeHeight: 576, freeY: 499, layoutState: 3, viewX: 8, viewY: 499, viewWidth: 748, viewHeight: 397, knobSize: 66, knobY: 816, fullX: 684, gearX: 612, barHeight: 80, barX: 600 })
     property var steps: [
         function () { check("both files load", l.status === Loader.Ready && r.status === Loader.Ready, ""); put(full); put({ version: "0.1.0", identity: 2 }) },
         function () { looks("a broken stick certificate", ["headunit.crt", "built-in certificate", "Your certificate cannot be used"]); put({ identity: 1, head: "Connect your phone", detail: "Plug it in (if it is, take it out and put it in again), or put the car on the phone's Wi-Fi hotspot." }) },

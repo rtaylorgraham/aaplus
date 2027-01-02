@@ -184,6 +184,7 @@ the USB driver gives nothing but errors = USB 驅動程式持續回報錯誤。
 ; Newer ones: the sound of the car or the phone, the microphone, wireless adapters
 Sound = 聲音
 Car audio = 車輛音訊
+Radio button = 收音機按鈕
 Stops = 停止
 Stays on = 繼續播放
 Mic channel = 麥克風聲道

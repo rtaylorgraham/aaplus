@@ -27,7 +27,7 @@ QML = {f: open(os.path.join(HERE, "qml", f), encoding="utf-8").read() for f in s
 text = re.sub(r"//.*", "", "\n".join(QML.values()))
 own = {f[:-4] for f in QML}
 used = set(re.findall(r"(?:^|[;{(\s])([A-Z]\w+)(?: on \w+)? \{", text))
-check("only elements of Qt Quick 2.0: %s" % sorted(used), used <= {"Item", "Rectangle", "Text", "Image", "Column", "Row", "Repeater", "MouseArea", "MultiPointTouchArea", "SequentialAnimation", "NumberAnimation", "Behavior"} | own, used)
+check("only elements of Qt Quick 2.0: %s" % sorted(used), used <= {"Item", "Rectangle", "Text", "Image", "Column", "Row", "Repeater", "MouseArea", "MultiPointTouchArea", "SequentialAnimation", "NumberAnimation", "Behavior", "Gradient", "GradientStop"} | own, used)
 check("one import, version 2.0", set(re.findall(r"^import .*", text, re.M)) == {"import QtQuick 2.0"})
 LACKING = re.compile(r"\bdrag\s*[.{]|\bDrag\b|\bDropArea\b|import QtQuick 2\.[1-9]|import Qt(?!Quick 2\.0)|\bCanvas\b|\bmipmap\b"
                      r"|\b(left|right|top|bottom)?[pP]adding:|=>|`|\blet\s+\w+\s*=|\bconst\s+\w"
@@ -73,7 +73,8 @@ def shot(name):
 
 
 FULL = dict(safeX=10, safeY=56, safeWidth=748, safeHeight=856, freeY=56, layoutState=4, viewX=10, viewY=56, viewWidth=748, viewHeight=856)
-SMALL = dict(safeX=8, safeY=320, safeWidth=748, safeHeight=576, freeY=499, layoutState=3, viewX=8, viewY=499, viewWidth=748, viewHeight=397, knobSize=76, knobY=511, fullX=668, gearX=580)
+SMALL = dict(safeX=8, safeY=320, safeWidth=748, safeHeight=576, freeY=499, layoutState=3, viewX=8, viewY=499, viewWidth=748, viewHeight=397, knobSize=66, knobY=816, fullX=684, gearX=612, barHeight=80, barX=600)
+ROUND = dict(SMALL, knobSize=76, knobY=511, fullX=668, gearX=580, barHeight=0)      # the phone's bar is not at the lower edge
 lines = "\n".join("[aa] stage: TLS handshake, line %d of the log with some words in it that make it long enough to wrap around" % i for i in range(24))
 put(version="0.1.0", head="Connect your phone", detail="Plug it in (if it is, take it out and put it in again), or put the car on the phone's Wi-Fi hotspot.", lines=lines, identity=3, **FULL)
 shot("0-no-certificate")
@@ -131,7 +132,10 @@ check("the voice volume: 175% as it comes", _said() == "175%", _said()); command
 check("the voice volume: a slide to 200%, in steps of five", a == "200%" and commands == [(23, 200)], (a, commands)); root.setProperty("voiceVolume", 200); check("and it stays", _said() == "200%")
 commands.clear(); QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, _at(50)); QTest.mouseMove(view, _at(100) + QPoint(60, 0)); QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, _at(100) + QPoint(60, 0)); check("no further than 300%", commands == [(23, 300)], commands); root.setProperty("voiceVolume", 100)
 _k = lambda: root.findChild(QObject, "keepRadio"); _kp = lambda pc: _k().mapToScene(QPointF(_k().property("width") - 16 - 480 * (100 - pc) / 100, _k().property("height") / 2)).toPoint()
-check("keep the radio on: off, as it comes", root.property("keepRadio") == 0 and _k().property("texts") is not None); commands.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, _kp(50)); root.setProperty("keepRadio", 1); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, _kp(90)); root.setProperty("keepRadio", 2); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, _kp(10)); check("on, as the car's own Android Auto, and off again: command 35", commands == [(35, 1), (35, 2), (35, 0)], commands); root.setProperty("keepRadio", 0)
+check("keep the radio on: off, as it comes", root.property("keepRadio") == 0 and _k().property("texts") is not None); commands.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, _kp(50)); root.setProperty("keepRadio", 1); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, _kp(90)); root.setProperty("keepRadio", 2); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, _kp(10)); check("on, as the car's own Android Auto, and off again: command 35", commands == [(35, 1), (35, 2), (35, 0)], commands)
+_r = root.findChild(QObject, "radioButton"); _rp = lambda pc: _r.mapToScene(QPointF(_r.property("width") - 16 - 480 * (100 - pc) / 100, _r.property("height") / 2)).toPoint(); commands.clear(); check("a button for it on the small view: off, as it comes", _r.isVisible() and root.property("radioButton") == 0 and _whole("Radio button"))
+QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, _rp(75)); root.setProperty("radioButton", 1); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, _rp(25)); check("on, and off again: command 44", commands == [(44, 1), (44, 0)], commands); root.setProperty("radioButton", 0)
+root.setProperty("keepRadio", 0); check("where the radio stops there is nothing to switch to", not _r.isVisible())
 _m = root.findChild(QObject, "micClaim"); commands.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, _m.mapToScene(QPointF(_m.property("width") - 16 - 480 * 0.25, _m.property("height") / 2)).toPoint()); check("the car's own microphone channel: its own command", commands == [(37, 1)], commands)
 put(voiceSource=1, voiceLater=1); check("the car's own source for directions, chosen while the app runs: the page says when it begins, and it fits the button", find("At next start") is not None and _item("At next start").property("contentWidth") + 16 <= _item("At next start").parentItem().width(), (_item("At next start") and (_item("At next start").property("contentWidth"), _item("At next start").parentItem().width()))); put(voiceSource=0); later = find("At next start"); put(voiceLater=0); check("and nothing of it otherwise", later is None)
 root.setProperty("oldUnit30", 1); check("an IHU 3.0 does not have it", find("Mic channel") is None and find("Car audio") is None and find("Voice channel") is None); root.setProperty("oldUnit30", 0)
@@ -256,7 +260,7 @@ tap(*find("Next", _keys)); a_ = typed()[2]; tap(*find("Next", _keys)); check("Ne
 tap(*find("Save", _keys)); check("Save sends the width and the height", commands == [(19, 2400), (20, 700)] and not _keys.isVisible(), commands)
 root.setProperty("mapWidth", 2400); root.setProperty("mapHeight", 700); check("and the field shows it", find("2400 \u00d7 700") is not None)
 tap(*find("2400 \u00d7 700")); check("opened again it begins with what is there", typed() == ("2400", "700", 1)); commands.clear(); tap(*find("Cancel", _keys)); check("Cancel sends nothing", not commands and not _keys.isVisible())
-low = rows_of("advancedRows"); check("with all of it, the advanced screen fits", find("Live map") is not None and low <= 56 + 856, low); shot("2-advanced-all"); check("the names there are whole", all(_whole(n) for n in ("Live map", "Roundabouts"))); root.setProperty("advanced", False)
+root.setProperty("keepRadio", 2); view.grabWindow(); low = rows_of("advancedRows"); check("with all of it, the advanced screen fits", find("Live map") is not None and low <= 56 + 856, low); shot("2-advanced-all"); check("the names there are whole", all(_whole(n) for n in ("Live map", "Roundabouts", "Radio button"))); root.setProperty("advanced", False); root.setProperty("keepRadio", 0)
 put(mapSong=1); low = rows_of("driverRows"); check("with all of it, the driver display's page fits above the bar", low <= 56 + 856 - 100, low); shot("2-driver-all"); put(mapSong=0)
 check("their names are whole", all(_whole(n) for n in ("Turn by turn",)))
 check("the head-up display is off as it comes", root.property("hudGuidance") == 0); commands.clear(); tap(*find("Head-up display")); r = list(commands); commands.clear(); check("switched on: command 29", r == [(29, 1)], r)
@@ -303,14 +307,14 @@ QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, QPoint(384, 484)); QTest.mo
 check("a mouse", [f[0] for f in fingers] == [0, 2, 3, 1] and fingers[0][2:] == (5000, 5000), fingers)
 put(videoBad=1); shot("8-no-picture"); put(videoBad=0)
 put(mouseOnly=1, **SMALL); im = shot("9-small")
-check("small: the picture's place goes from edge to edge", all(im.pixelColor(x, y) == QColor("black") for x, y in ((9, 500), (9, 894), (382, 700), (754, 894))), im.pixelColor(9, 500).name())
+check("small: the picture's place goes from edge to edge", all(im.pixelColor(x, y) == QColor("black") for x, y in ((9, 500), (9, 894), (382, 700), (754, 500), (598, 894))), im.pixelColor(9, 500).name())
 
 words = lambda: tuple(root.findChild(QObject, n).property("text") for n in ("bannerFirst", "bannerSecond"))
 check("above it: the next turn", words() == ("350 m", "Turn left onto a street with quite a long name in the old town") and find("350 m")[1] < 499, words())
 put(distance=""); check("without a distance: what to do", words()[0].startswith("Turn left") and words()[1] == "", words()); put(distance="350 m")
 from PySide6.QtGui import QImage  # noqa: E402
 art = QImage(300, 300, QImage.Format_RGB32); art.fill(QColor("#c04020")); path = os.path.join(OUT, "cover0.img").replace(os.sep, "/"); art.save(path, "PNG")
-put(guiding=0, cover="/" + path); im = shot("9-small-song"); check("no route: the song and its cover", words() == ("A song with a long name that does not fit", "Somebody") and im.pixelColor(8 + 68, 499 - 62).name() == "#c04020", (words(), im.pixelColor(76, 437).name()))
+put(guiding=0, cover="/" + path); im = shot("9-small-song"); check("no route: the song and its cover", words() == ("A song with a long name that does not fit", "Somebody") and im.pixelColor(8 + 80, 499 - 62).name() == "#c04020", (words(), im.pixelColor(76, 437).name()))
 put(cover=""); im = shot("9-small-song-bare"); check("no cover: the app's icon", not root.findChild(QObject, "bannerCover").isVisible() and im.pixelColor(76, 437).name() != "#c04020")
 put(songTitle=""); shot("9-small-name"); check("nothing to tell: the app's name", words() == ("Android Auto+", "A phone"), words())
 put(songTitle="A song with a long name that does not fit", guiding=1); full_bar = root.findChild(QObject, "banner"); put(**FULL); check("not in full screen", not full_bar.isVisible()); put(**SMALL)
@@ -320,10 +324,16 @@ def press(name): g = root.findChild(QObject, name); c = g.mapToScene(QPointF(g.w
 
 
 fingers.clear(); commands.clear(); tap(8 + 374, 499 + 100); check("a finger there is the phone's, to scale", [f[0] for f in fingers if f[0] < 2] == [0, 1] and fingers[0][2:] == (5000, 2519) and not full and not commands, (fingers, full))
-fingers.clear(); at = press("smallFull"); check("the button for full screen", full == [1] and not commands and not fingers and at == (706, 549), (at, full, commands)); full.clear()
-at = press("smallGear"); check("the button for the settings", commands == [(13, 1)] and full == [1] and root.property("leaf") == 1 and not fingers and at == (618, 549), (at, commands, full))
-root.setProperty("leaf", 0); commands.clear(); check("no button for the car's sound without the setting", not root.findChild(QObject, "smallCar").isVisible())
-put(carAudio=1); shot("9-small-car"); at = press("smallCar"); check("the phone plays: the button brings the car's sound", commands == [(36, 2)] and at == (530, 549) and not fingers, (at, commands)); commands.clear(); put(carAudio=2); press("smallCar"); check("the car plays: it brings the phone's", commands == [(36, 1)], commands)
+for kind, here, places in (("bar", SMALL, ((717, 856), (645, 856), (593, 856))), ("small", ROUND, ((706, 549), (618, 549), (530, 549)))):
+    where = "in the phone's bar" if kind == "bar" else "on the picture"; put(coverFull=0, **here); full.clear(); commands.clear(); fingers.clear()
+    check(where + ": these and no others", root.findChild(QObject, kind + "Full").isVisible() and not root.findChild(QObject, {"bar": "small", "small": "bar"}[kind] + "Full").isVisible())
+    at = press(kind + "Full"); check(where + ": the button for full screen", full == [1] and not commands and not fingers and at == places[0], (at, full, commands)); full.clear()
+    at = press(kind + "Gear"); check(where + ": the button for the settings", commands == [(13, 1)] and full == [1] and root.property("leaf") == 1 and not fingers and at == places[1], (at, commands, full))
+    root.setProperty("leaf", 0); commands.clear(); put(radioButton=1); a = root.findChild(QObject, kind + "Car").isVisible(); put(radioButton=0, carAudio=1); check(where + ": no button for the car's sound without the setting, nor where it is not known", not a and not root.findChild(QObject, kind + "Car").isVisible()); put(radioButton=1)
+    put(carAudio=1, **(dict(knobSize=58, fullX=692, gearX=628, carX=564, barX=552) if kind == "bar" else dict(carX=492))); shot("9-%s-car" % kind); at = press(kind + "Car"); check(where + ": the phone plays: the button brings the car's sound", commands == [(36, 2)] and at == places[2] and not fingers, (at, commands)); commands.clear(); put(carAudio=2); press(kind + "Car"); check(where + ": the car plays: it brings the phone's", commands == [(36, 1)], commands); put(carAudio=0, radioButton=0)
+sign = root.findChild(QObject, "bannerFull"); a = sign.isVisible(); put(coverFull=1, **dict(SMALL, barX=678, gearX=684)); shot("9-small-cover"); c = sign.mapToScene(QPointF(0, 0))
+check("the picture above opens full screen: a sign on it, where the car takes the tap, and no button for that", not a and sign.isVisible() and 8 <= c.x() and c.x() + 50 <= 168 and 320 <= c.y() and c.y() + 50 <= 480 and not root.findChild(QObject, "barFull").isVisible() and root.findChild(QObject, "barGear").isVisible(), (a, c))
+put(guiding=0, songTitle="", cover=""); shot("9-small-cover-name"); put(guiding=1, songTitle="A song with a long name that does not fit"); put(**FULL); check("no sign in full screen", not sign.isVisible()); put(coverFull=0, **SMALL); put(barColour=0xE8EAED); im = shot("9-small-day"); check("the ground between them has the colour of the phone's bar, and what is there does not reach the phone", im.pixelColor(603, 819).name() == "#e8eaed"); fingers.clear(); commands.clear(); full.clear(); tap(681, 856); check("a tap between two of them is one of them", bool(full or commands) and not fingers, (full, commands, fingers)); put(barColour=0, carAudio=2)
 root.setProperty("leaf", 0); full.clear(); commands.clear(); put(projecting=0); shot("9-home-both")
 tap(384, 560); check("a tap without the picture asks for full screen, and for the phone's picture", full == [1] and commands == [(2, 0)], (full, commands))
 g = root.findChild(QObject, "gear"); c = g.mapToScene(QPointF(g.width() / 2, g.height() / 2)); commands.clear(); tap(int(c.x()), int(c.y()))

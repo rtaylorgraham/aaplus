@@ -187,6 +187,7 @@ the USB driver gives nothing but errors = USB ryšys neveikia: vien klaidos.
 ; Newer ones: the sound of the car or the phone, the microphone, wireless adapters
 Sound = Garsas
 Car audio = Automobilio garsas
+Radio button = Radijo mygtukas
 Stops = Nutyla
 Stays on = Groja toliau
 Mic channel = Mikrofono kanalas

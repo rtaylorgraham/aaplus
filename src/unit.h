@@ -85,6 +85,7 @@ typedef struct {
   int live_touch;                                      /* 1: a test. The phone is told that the driver display takes fingers, and Map zoom on the settings page sends a pinch. settings.txt only */
   int song_cover;                                      /* what the song alone stands on. 0, as it comes: plain; 1: its own cover, blurred and darkened */
   int keep_radio;                                      /* 2: as the car's own Android Auto: the radio goes on until the phone asks for the sound, then the car changes to this app; the phone is told to play when the car chooses it again. 1: a phone that wants to play as it connects, without anybody having asked for it in the car, does not get the car's sound: a radio that plays goes on. 0, as it comes: it gets it. Not on an IHU 3.0 */
+  int radio_button;                                    /* 1: one more button on the small view, for whose sound plays, when `keep_radio` is on. 0, as it comes: in full screen only */
   int source_ours;                                     /* 1: this app was the car's source when it was last looked at, kept by radio.c: a car that starts with it goes on with it */
   int last_source;                                     /* the number of the car's source that played last and was not a phone's, kept by radio.c */
   int mic_claim;                                       /* 1: the car is asked for its microphone and for its noise canceler, as the unit's own Qt does it, and may then refuse a call its sound; 0, as it comes: it is only opened. Not on an IHU 3.0 */
@@ -215,6 +216,8 @@ static inline void live_fit(int w, int h, int fill, int *dw, int *dh)      /* a 
 int session_map_wide(void);                            /* 1: the phone was offered the live map's size */
 void touch_stack(int pages);                           /* before a function with large frames runs on a thread */
 void session_screen(int ours);                         /* the picture can be seen */
+int session_bar(int high);                             /* how high the phone's own bar is at the lower edge of a small view of this height, in points of the screen; 0: it is elsewhere */
+int session_corner(void);                              /* video_corner, of the small view */
 void session_part(int part);                           /* how much of its height, from the top, in 1/10000: the small view is wide, and the phone is asked to fit into it */
 
 enum { ID_GOOD = 1, ID_UNUSABLE, ID_MISSING };         /* 0: not looked yet */
@@ -256,7 +259,8 @@ int picture_whole(const u8 *p, u32 n);                 /* cluster.c. 1: its firs
 /* ---- screen.c ---- */
 int screen_start(void);
 void screen_place(int x, int y, int w, int h, int part);     /* part: as session_part */
-void screen_holes(int x1, int y1, int x2, int y2, int r, int third);      /* two round holes in it, or three in a row, through which the buttons of the page are seen; r 0: none */
+void screen_holes(int x1, int y1, int x2, int y2, int r, int third, int sx, int sy);      /* two round holes in it, or three in a row, through which the buttons of the page are seen; r 0: none. sx, sy: drawn out by so much to each side, a box */
+int video_corner(int lines);                           /* the picture's colour in the right corner at the lower end of so many lines, red << 16 | green << 8 | blue; -1: there is none */
 int video_dark(int to, int *band);                     /* how much of the newest picture, down to this line, is black, in percent; -1: there is none. band: how high the highest black strip across it is, in percent */
 int video_brightest(int from, int to);                 /* in these lines of the newest picture, 0 to 255; -1: there is none */
 void screen_draw(void);

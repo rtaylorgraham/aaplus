@@ -249,6 +249,7 @@ def call(fn, *args):
 # ---- the stand-ins ----
 files, events, next_handle, locks, last_error = {}, {}, 100, {}, 0
 props, links, timers, full_asked, drawn, updates, tiles = {}, {}, {}, [], {}, 0, []
+cover_kept = []                                          # requestSwitchImageOperationOnTile: 1 the car keeps a tap on the tile's picture, 0 the app is told
 sub_rows = []                                        # every glTexSubImage2D: the texture, its first row, how many
 layout = (0, 0, 0, 0, 0, 0, 0)
 resume, clock_ahead = 0x32F300, 0                      # by the car or not is the lowest byte, as seen in a car; how far the clock has run ahead of the ticks, in s
@@ -816,6 +817,7 @@ def on_call(_uc, at, _size, _):
     elif n.startswith("?exec@"): return pause("exec", NEVER)
     elif n == "?getWidgetAttribute@QIVIBuiltInSystemUI@@QBA?AUSystemUI_LayoutInfo@@XZ": w32(arg(1), *layout); r = arg(1)
     elif n.startswith("?requestFullScreenView"): full_asked.append(now)
+    elif n.startswith("?requestSwitchImageOperationOnTile"): cover_kept.append(arg(1) & 0xFF)
     elif n.startswith("?requestGetStartUp"): w32(arg(1), resume, 0, 0, 0); r = arg(1)
     elif n.startswith("?registerApp"): tiles.append(tuple(wstr(u32(arg(i))) for i in (1, 2, 3)))
     elif n.startswith("?type@QEvent"): r = u32(arg(0))
@@ -857,7 +859,7 @@ def on_call(_uc, at, _size, _):
         elif n == "glGetIntegerv": w32(arg(1), *((0, 0, 768, 1024) if arg(0) == 0x0BA2 else (4,) if arg(0) == 0x0CF5 else (7,)))
         elif n == "glGetVertexAttribiv": w32(arg(2), 0)
         elif n in ("glCreateShader", "glCreateProgram"): r = 5
-        elif n == "glGetUniformLocation": r = {"y": 1, "c": 2, "part": 3, "a": 4, "b": 5, "r": 6}[cstr(arg(1))]
+        elif n == "glGetUniformLocation": r = {"y": 1, "c": 2, "part": 3, "a": 4, "b": 5, "r": 6, "s": 7}[cstr(arg(1))]
         elif n == "glUniform2fv": drawn[("at", arg(0))] = struct.unpack("<2f", uc.mem_read(arg(2), 8))
         elif n in ("glEnable", "glDisable") and arg(0) == 0x0BE2: drawn["blend"] = n == "glEnable"
         elif n == "glBlendFuncSeparate": drawn["mix"] = tuple(arg(i) for i in range(4))
@@ -1224,9 +1226,9 @@ def until(what, ms=20000):
     return bool(what())
 
 
-def place(state):
+def place(state, at=None):
     global layout
-    layout = {1: (0, 0, 0, 0, 0, 0, 1), 2: (0, 0, 0, 0, 0, 0, 2), 3: (8, 320, 748, 576, 8, 499, 3), 4: (10, 56, 748, 856, 10, 56, 4)}[state]
+    layout = at or {1: (0, 0, 0, 0, 0, 0, 1), 2: (0, 0, 0, 0, 0, 0, 2), 3: (8, 320, 748, 576, 8, 499, 3), 4: (10, 56, 748, 856, 10, 56, 4)}[state]
     emit("notifyWillSetWidgetState()"); advance(100); emit("notifyDidSetWidgetState()")
 
 
@@ -1411,9 +1413,9 @@ def story_1():
     # away and back
     f = len([1 for c, _, k, m in p.got if (c, k) == (1, 0x8008)]); n = gl_calls["glDrawArrays"]; place(3); advance(400)
     check("made small: over the whole width, and the phone keeps the screen", drawn.get("at") == (8, 1024 - 499 - 397, 748, 397) and len([1 for c, _, k, m in p.got if (c, k) == (1, 0x8008)]) == f, drawn.get("at"))
-    check("the page knows where, and where its buttons are", [props[k] for k in ("viewX", "viewY", "viewWidth", "viewHeight", "knobSize", "knobY", "gearX", "fullX")] == [8, 499, 748, 397, 76, 511, 580, 668], props)
+    check("the page knows where, and where its buttons are", [props[k] for k in ("viewX", "viewY", "viewWidth", "viewHeight", "knobSize", "knobY", "gearX", "fullX", "coverFull")] == [8, 499, 748, 397, 76, 511, 668, 668, 1], props)
     check("at the same scale as in full screen", drawn[("at", 3)][0] == 1 and abs(drawn[("at", 3)][1] - 397 / 856) < .0002, drawn[("at", 3)])
-    check("with holes for the buttons, and Qt's blending put back", (drawn[("at", 4)], drawn[("at", 5)], drawn[("at", 6)]) == ((618, 1024 - 549), (706, 1024 - 549), (37, 0)) and drawn["mixed"] == (1, 0x303, 1, 0x303) and not drawn["blend"] and drawn["mix"] == (7, 7, 7, 7), drawn)
+    check("with a hole for the button, and Qt's blending put back", (drawn[("at", 4)], drawn[("at", 5)], drawn[("at", 6)]) == ((706, 1024 - 549), (706, 1024 - 549), (37, 0)) and drawn["mixed"] == (1, 0x303, 1, 0x303) and not drawn["blend"] and drawn["mix"] == (7, 7, 7, 7), drawn)
     margins = lambda: [unpb(one(unpb(one(m, 1)), 1)) for c, _, k, m in p.got if (c, k) == (1, 0x8009)]
     check("the phone is asked to fit into it: 332 of 720 lines, the sides as they were", margins()[-1:] == [[(1, 0), (2, 388), (3, 326), (4, 326)]] and len([m for m in margins() if m[1] == (2, 388)]) == 1, margins())
     t = len(p.touches); emit("finger(int,int,int,int)", 0, 1, 5000, 9990); emit("finger(int,int,int,int)", 1, 1, 5000, 9990); advance(200); check("a finger at its lower edge", p.touches[t:] == [(0, 0, [(314, 331, 0)]), (1, 0, [(314, 331, 0)])], p.touches[t:])
@@ -4316,13 +4318,15 @@ def story_195():
 def story_199():
     """keep_radio: the button for whose sound plays, without leaving the app"""
     u = Unit(0x11); start(); place(4); advance(3000); check("the page knows that the car plays", props["carAudio"] == 2, props.get("carAudio"))
-    r = Radio.__new__(Radio); r.connect(); every.append(r.flow); place(3); advance(400); check("a third hole in the small view", drawn[("at", 6)] == (37, 1), drawn[("at", 6)])
+    r = Radio.__new__(Radio); r.connect(); every.append(r.flow); place(3); advance(400); holes = lambda: (drawn[("at", 4)][0], drawn[("at", 5)][0], drawn[("at", 6)]); check("one button on the small view, as it comes", props["radioButton"] == 0 and holes() == (706, 706, (37, 0)), (props.get("radioButton"), holes()))
+    emit("command(int,int)", 44, 1); advance(400); t = open(os.path.join(DATA, "settings.txt")).read(); check("switched on: a second hole at once, and it is kept", props["radioButton"] == 1 and holes() == (618, 706, (37, 0)) and props["carX"] == 580 and "radio_button = 1" in t, (holes(), t))
     emit("command(int,int)", 36, 1); r.p.message(0, 18, pb((1, 1))); a = u.follow(1); b = r.p.last(0, 19)
     check("the phone's sound: the car is asked once, and the phone is told to play and heard", a == 0x92 and Dipo.sent == [0x92] and b == GAIN and r.heard(500) > 400 and (126, 1) in r.p.keys, (a, b, Dipo.sent, r.p.keys))
     check("the page shows it", props["carAudio"] == 1); touch(); emit("command(int,int)", 36, 2); a = u.follow(2); b = r.p.last(0, 19)
     check("the car's sound, right after a touch: what played before goes on, and the phone is told", a == 0x11 and b == LOSS_ITSELF and r.heard(500) == 0 and props["carAudio"] == 2, (a, b, Dipo.sent)); a = r.wants(1); check("the phone does not take it back", a == LOSS and len(Dipo.sent) == 2, (a, Dipo.sent))
     emit("command(int,int)", 36, 1); r.p.message(0, 18, pb((1, 1))); a = u.follow(3); check("and the phone again", a == 0x92 and r.p.last(0, 19) == GAIN and r.heard(500) > 400, (a, Dipo.sent))
-    emit("command(int,int)", 35, 0); advance(1500); check("the setting is switched off: no button", props["carAudio"] == 0 and drawn[("at", 6)] == (37, 0), (props["carAudio"], drawn[("at", 6)]))
+    emit("command(int,int)", 44, 0); advance(400); check("the button is switched off: gone at once, and the full page still has the choice", holes() == (706, 706, (37, 0)) and props["carAudio"] == 1, (holes(), props["carAudio"])); emit("command(int,int)", 44, 1); advance(400)
+    emit("command(int,int)", 35, 0); advance(1500); check("the setting is switched off: no button", props["carAudio"] == 0 and holes() == (706, 706, (37, 0)), (props["carAudio"], holes()))
 
 
 def story_200():
@@ -5054,6 +5058,39 @@ def story_262():
     check("an exit whose number is not in its place stays English", last()[0] == ("Kreis = rund" if there else "Roundabout") + ", exit 2" and props["distance"] == "Exit 2", (last(), props["distance"]))
     if there: check("the log names what was left out, and settings.txt keeps the choice", the_log().count("[lang] left out") == 2 and "[lang] xx, by settings.txt: there, 256 texts" in the_log(), the_log()[-900:]); emit("command(int,int)", 11, 2); check("  after a change of another", "language = xx-Yy" in open(os.path.join(DATA, "settings.txt")).read())
     else: check("the log says that there is none", "[lang] sv, by the unit: English, 0 texts" in the_log())
+
+
+def story_275():
+    """the small view on a unit with three of the car's tiles: as high as the car's own Android Auto has it, the phone's bar at the lower edge, and the buttons in it"""
+    tall = (8, 160, 748, 656, 8, 339, 3); os.makedirs(DATA, exist_ok=True); open(os.path.join(DATA, "settings.txt"), "w", newline="").write("portrait = 1\r\n")
+    keys = lambda *k: [props[i] for i in k]; laid = lambda: [unpb(one(unpb(one(m, 1)), 1)) for c, _, k, m in p.got if (c, k) == (1, 0x8009)][-1:]
+    Unit(0x11, "keep_radio = 0\r\ndefaults = 5\r\n"); start(); place(4); advance(2500); p = new_phone(); plug(p); check("a phone is connected", session(p), the_log()[-1500:]); check("full screen: no bar of ours", props["barHeight"] == 0, props["barHeight"])
+    place(3, tall); advance(700); check("the whole width, 477 lines", keys("viewX", "viewY", "viewWidth", "viewHeight") == [8, 339, 748, 477] and drawn.get("at") == (8, 1024 - 816, 748, 477), (props, drawn.get("at")))
+    check("the scale of full screen: 458 of 824 lines, and the sides as they were", abs(drawn[("at", 3)][1] - 477 / 856) < .0002 and laid()[0][1] == (2, 228 + 824 - 458), (drawn[("at", 3)], laid()))
+    check("the button for the settings is at the end of the phone's bar, which is 80 high, and its number of notifications (646 to 678) stays free", keys("barHeight", "barX", "knobSize", "knobY", "gearX", "coverFull") == [80, 678, 66, 736, 684, 1], props)
+    check("one hole for it, a box", (drawn[("at", 4)], drawn[("at", 5)], drawn[("at", 6)], drawn[("at", 7)]) == ((717, 1024 - 776), (717, 1024 - 776), (1, 0), (38, 39)), drawn)
+    advance(1200); w, h = drawn[11][:2]; q = props.get("barColour"); Y, U, V = (b - a for a, b in zip((16, 128, 128), (drawn[11][3][454 * w + w - 4], *drawn[12][3][227 * w + w - 4:][:2]))); rgb = [max(0, min(255, round(1.164 * Y + k))) for k in (1.596 * V, -.392 * U - .813 * V, 2.017 * U)]
+    check("their ground has the colour the phone has there", isinstance(q, int) and all(abs((q >> 16 - 8 * i & 255) - rgb[i]) <= 2 for i in range(3)), (q, rgb))
+    emit("command(int,int)", 35, 1); advance(1500); check("whose sound plays is known: still one", props["carAudio"] > 0 and keys("barX", "knobSize") == [678, 66] and drawn[("at", 7)] == (38, 39), (props, drawn[("at", 7)]))
+    emit("command(int,int)", 44, 1); advance(700); check("one for the sound beside it", props["carAudio"] > 0 and keys("barX", "knobSize", "carX", "gearX") == [600, 66, 612, 684] and drawn[("at", 7)] == (77, 39), (props, drawn[("at", 7)]))
+    place(3, (8, 160, 748, 656, 8, 240, 3)); advance(700); video(p, 2, 2000); advance(300); check("no room for the strip above, so no picture to tap: a button for full screen, all a little narrower, and the song in the bar keeps its place", keys("coverFull", "barX", "knobSize", "carX", "gearX", "fullX") == [0, 552, 58, 564, 628, 692] and drawn[("at", 7)] == (101, 39), (props, drawn[("at", 7)]))
+    emit("command(int,int)", 35, 0); advance(1500); check("without the one for the sound: two", keys("barX", "knobSize", "gearX", "fullX") == [600, 66, 612, 684], props)
+    for lines, there in ((467, True), (466, False)):
+        place(3, (8, 160, 748, 656, 8, 816 - lines, 3)); advance(700); video(p, 2, 2000); advance(300); check("%d lines: the phone's bar is %s" % (lines, "below" if there else "at the left, and the button is on the picture, round, at the top right"),
+            keys("barHeight", "knobSize", "knobY") == ([80, 66, 736] if there else [0, 76, 816 - lines + 12]) and drawn[("at", 6)] == ((1, 0) if there else (37, 0)) and drawn[("at", 7)] == ((38, 39) if there else (0, 0)), (props, drawn[("at", 6)], drawn[("at", 7)]))
+    place(4); advance(700); check("full screen again", props["barHeight"] == 0 and drawn[("at", 3)] == (1, 1), (props["barHeight"], drawn[("at", 3)]))
+
+
+def story_276():
+    """full screen by a tap on the picture above the small view: the car takes it and tells of it, but only while the tile is open"""
+    tap = lambda kind=0: (emit("notifyImageOperationOnTile(GestureOperation)", kind), advance(300)); os.makedirs(DATA, exist_ok=True); open(os.path.join(DATA, "settings.txt"), "w", newline="").write("full_screen = 0\r\n")
+    start(); check("at the start the picture is the car's", cover_kept == [1], cover_kept); place(2); advance(1500); tap(); check("closed: still the car's, which opens the tile with it", cover_kept == [1] and not full_asked, (cover_kept, full_asked))
+    place(3); advance(700); check("open: ours, told once", cover_kept == [1, 0] and props["coverFull"] == 1, (cover_kept, props.get("coverFull")))
+    tap(1); check("anything but a tap is left alone", not full_asked, full_asked); tap(); check("a tap: full screen", len(full_asked) == 1, full_asked)
+    place(4); advance(700); check("full screen: the car's again", cover_kept == [1, 0, 1], cover_kept); tap(); check("and a late tap does nothing", len(full_asked) == 1, full_asked)
+    place(3); advance(700); place(2); advance(700); tap(); check("open and closed again: the car's", cover_kept == [1, 0, 1, 0, 1] and len(full_asked) == 1, (cover_kept, full_asked))
+    place(3); advance(700); p = new_phone(); plug(p); check("a phone", session(p)); advance(500); there = props["projecting"]; p.message(1, 0x8007, pb((1, 0), (2, 2), (3, 1))); advance(400); left = props["projecting"]
+    tap(); check("left in the phone's menu: full screen, and Android Auto is back", there == 1 and left == 0 and len(full_asked) == 2 and p.last(1, 0x8008)[0] == (1, 1), (left, full_asked, p.last(1, 0x8008)))
 
 
 try:

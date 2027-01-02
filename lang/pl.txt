@@ -187,6 +187,7 @@ the USB driver gives nothing but errors = Połączenie USB nie działa: same bł
 ; Newer ones: the sound of the car or the phone, the microphone, wireless adapters
 Sound = Dźwięk
 Car audio = Dźwięk samochodu
+Radio button = Przycisk radia
 Stops = Milknie
 Stays on = Gra dalej
 Mic channel = Kanał mikrofonu

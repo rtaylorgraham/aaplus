@@ -562,6 +562,7 @@ static void send_layout(aa *s)
   say(s, AA_INFO, "[aa] a new layout for the phone: %d lines less at the bottom", s->below);
 }
 void aa_layout(aa *s, int below) { s->below = below; if (live(s)) send_layout(s); }
+int aa_layout_trouble(const aa *s) { return s->layout_trouble >= 2; }
 int aa_theme_trouble(const aa *s) { return s->theme_trouble; }
 
 void aa_video_focus(aa *s, int ours)
