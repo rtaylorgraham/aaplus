@@ -52,15 +52,27 @@
     {
       "id": "0x00000072",
       "name": "Screenshot",
-      "version": "0.1.0",
-      "versionCode": 1,
-      "summary": "Saves a picture of the centre screen to a USB stick every 5 seconds, for 3 minutes. Also copies 3 of the car's files there, to find errors. Not tried in a car yet. Use it parked only. For IHU 3.2.",
+      "version": "0.2.0",
+      "versionCode": 2,
+      "summary": "Pictures of the centre screen every 5 s for 3 min, to a USB stick or by Wi-Fi to a computer at home. Also copies 3 of the car's files there. Not tried in a car yet. Use it parked only. For IHU 3.2.",
       "author": "rtaylorgraham",
-      "url": "packages/0x00000072-0.1.0.zip",
-      "size": 39448,
-      "sha256": "011617da5cd77c7de1400f05b037496dfa8bfbb47c8a19695792f4c69547be11",
+      "url": "packages/0x00000072-0.2.0.zip",
+      "size": 47227,
+      "sha256": "5833ed52cc2e712ad7f03b235779beeeba5020453659ade1311760e08418f421",
       "ihu": [
         "3.2"
+      ],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "versionCode": 1,
+          "url": "packages/0x00000072-0.1.0.zip",
+          "size": 39448,
+          "sha256": "011617da5cd77c7de1400f05b037496dfa8bfbb47c8a19695792f4c69547be11",
+          "ihu": [
+            "3.2"
+          ]
+        }
       ]
     }
   ]
