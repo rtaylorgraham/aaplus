@@ -1,18 +1,23 @@
-# Android Auto+ (compact song)
+# Android Auto+ (compact)
 
 > [!IMPORTANT]
 > **This is an unofficial, modified copy of [Android Auto+ by aaayd](https://github.com/aaayd/SensusAndroidAutoPlus)**, not made or
-> supported by its author. Changed on 29 December 2026, from version 3.8.3: on the driver display the song below the live map takes about 15%
-> of the height that is seen instead of 37%, with a smaller cover and slightly smaller letters, in the middle of its band. Everything else
-> is as in 3.8.3. The changes are the commits of the `compact` branch that are not in `beta`.
+> supported by its author. First changed on 29 December 2026, now on top of version 3.8.34: on the driver display the song below the live map takes about 15%
+> of the height that is seen instead of 37%, with a smaller cover and slightly smaller letters, in the middle of its band. The small
+> window is different too, see below. Everything else is as in 3.8.34. The changes are the commits of the `compact` branch that are not in `beta`.
 >
 > **3.8.3-compact.2-diag1** (30 December 2026) is the same with more lines in the log: every press of a media button, what the app did with it,
 > and whether the app was on the screen and had the car's sound. It is for finding out why the buttons on the steering wheel sometimes do
 > nothing. What happens on a press is unchanged. To go back: **Apps**, **Manage**, **Versions**, `3.8.3-compact.2`.
 >
 > **3.8.3-compact.3** (31 December 2026): the live map on the driver display changes between day and night while the phone is connected, as the
-> main screen does. Until now it kept the theme it had when the phone connected. Not tried in a car yet. It has the lines in the log of
-> `3.8.3-compact.2-diag1` too. To go back: **Apps**, **Manage**, **Versions**.
+> main screen does. Until now it kept the theme it had when the phone connected. Tried in a car. It has the lines in the log of
+> `3.8.3-compact.2-diag1` too.
+>
+> **3.8.34-compact.1** (2 January 2027): the small window on the home screen looks more like Volvo's own tiles. A tap on the cover opens full
+> screen, and the settings button is in Android Auto's own bar at the bottom instead of on the map. The button for the sound of the
+> phone or the radio is a setting now (*Radio button* on the Advanced screen), off at first. It also has everything that came with the original's
+> 3.8.34. Tried in an emulator with the software of an IHU 3.2, not in a car yet. To go back: **Apps**, **Manage**, **Versions**, `3.8.3-compact.3`.
 >
 > For a problem with this copy, please don't ask the author of the original. To have the original, use aaayd's repository.
 
