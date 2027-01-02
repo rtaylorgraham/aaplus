@@ -6,17 +6,27 @@
     {
       "id": "0x000000DA",
       "name": "Android Auto+",
-      "version": "3.8.3-compact.3",
-      "versionCode": 86,
-      "summary": "Unofficial copy of aaayd's Android Auto+ 3.8.3, compact song on the driver display. New: the map on the driver display changes between day and night with the main screen. For IHU 3.2.",
+      "version": "3.8.34-compact.1",
+      "versionCode": 115,
+      "summary": "Unofficial copy of aaayd's Android Auto+ 3.8.34. New: the small window looks like Volvo's tiles, tap the cover for full screen. Compact song on the driver display. Not tried in a car. For IHU 3.2.",
       "author": "aaayd, changed by rtaylorgraham",
-      "url": "packages/0x000000DA-3.8.3-compact.3.zip",
-      "size": 1912657,
-      "sha256": "65e7215faa5f5b021bf81f646aa74a555a341c9b8ef1c14cffc250210519d3a7",
+      "url": "packages/0x000000DA-3.8.34-compact.1.zip",
+      "size": 2034369,
+      "sha256": "88689d4291bbda8527f0fa66564558dbed8239eabd3b1cda8cc1b7f6ff7e252e",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "3.8.3-compact.3",
+          "versionCode": 86,
+          "url": "packages/0x000000DA-3.8.3-compact.3.zip",
+          "size": 1912657,
+          "sha256": "65e7215faa5f5b021bf81f646aa74a555a341c9b8ef1c14cffc250210519d3a7",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "3.8.3-compact.2-diag1",
           "versionCode": 85,
